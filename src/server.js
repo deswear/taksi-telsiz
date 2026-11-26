@@ -113,6 +113,19 @@ function createServer(options = {}) {
     const method = (req.method || 'GET').toUpperCase();
 
     try {
+      if (method === 'GET' && pathname === '/health') {
+        const snap = engine.getState();
+        return sendJson(res, 200, {
+          ok: true,
+          service: 'taksi-telsiz',
+          drivers: Array.isArray(snap.drivers) ? snap.drivers.length : 0,
+          activeJobs: Array.isArray(snap.jobs)
+            ? snap.jobs.filter((j) => j.status === 'OFFERED' || j.status === 'ACCEPTED').length
+            : 0,
+          activeSos: Number(snap.activeSosCount || 0),
+        });
+      }
+
       if (method === 'GET' && pathname === '/api/health') {
         return sendJson(res, 200, { ok: true, serverTime: Date.now() });
       }
@@ -241,7 +254,7 @@ function createServer(options = {}) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3456);
-  const host = process.env.HOST || '127.0.0.1';
+  const host = process.env.HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1');
   const { server } = createServer();
   server.listen(port, host, () => {
     console.log(`TaksiTelsiz MVP dinlemede: http://${host}:${port}`);

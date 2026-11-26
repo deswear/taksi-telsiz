@@ -16,6 +16,15 @@ async function startTestServer(engineOptions = {}) {
 test('HTTP API supports health, dispatch lifecycle, timeout fallback, PTT, and SOS', async () => {
   const { server, baseUrl } = await startTestServer({ offerTimeoutMs: 120 });
   try {
+    const rootHealthRes = await fetch(`${baseUrl}/health`);
+    assert.equal(rootHealthRes.status, 200);
+    const rootHealth = await rootHealthRes.json();
+    assert.equal(rootHealth.ok, true);
+    assert.equal(rootHealth.service, 'taksi-telsiz');
+    assert.equal(typeof rootHealth.drivers, 'number');
+    assert.equal(typeof rootHealth.activeJobs, 'number');
+    assert.equal(typeof rootHealth.activeSos, 'number');
+
     const healthRes = await fetch(`${baseUrl}/api/health`);
     assert.equal(healthRes.status, 200);
     const health = await healthRes.json();
