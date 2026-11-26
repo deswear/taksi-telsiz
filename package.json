@@ -1,0 +1,14 @@
+{
+  "name": "taksi-telsiz",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TaksiTelsiz - Zello-üstü akıllı taksi telsizi ve durak dispeçer MVP",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

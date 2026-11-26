@@ -1,0 +1,19 @@
+{
+  "name": "TaksiTelsiz — Akıllı Taksi Telsizi",
+  "short_name": "TaksiTelsiz",
+  "description": "Göz yolda bas-konuş telsiz, sesli adres navigasyonu, adil FIFO durak sırası ve sessiz SOS.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090E17",
+  "theme_color": "#FACC15",
+  "lang": "tr",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

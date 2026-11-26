@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FACC15" />
+  <title>TaksiTelsiz — Akıllı Taksi Telsizi &amp; Durak Yönetimi</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">TAKSİ</span>
+      <div>
+        <h1>TaksiTelsiz</h1>
+        <small id="stationSubtitle">Taksim Merkez Taksi Durağı • Canlı Bağlantı</small>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span id="connBadge" class="pill pill-ok">Canlı SSE</span>
+      <nav class="mode-tabs" aria-label="Ekran Modu">
+        <button id="tabDriverBtn" class="tab-btn active" type="button">Şoför Ekranı</button>
+        <button id="tabDispatcherBtn" class="tab-btn" type="button">Durak Dispeçer</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Global Active SOS Banner (especially prominent in Dispatcher, also alerts peers) -->
+    <section id="sosBanner" class="sos-banner hidden" role="alert" aria-live="assertive"></section>
+
+    <!-- DRIVER SCREEN -->
+    <section id="driverView" class="view-panel active">
+      <div class="card driver-bar">
+        <div class="driver-select-wrap">
+          <label for="activeDriverSelect">Aktif Araç</label>
+          <select id="activeDriverSelect"></select>
+        </div>
+        <div class="queue-pill-wrap">
+          <span id="driverQueueBadge" class="pill pill-info">Sıra: -</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-head">
+          <h2>Durumum</h2>
+          <small id="driverCoordsLabel">Konum: -</small>
+        </div>
+        <div class="status-grid" role="group" aria-label="Şoför Durumu">
+          <button type="button" class="status-btn" data-status="DURAKTAYIM">Duraktayım</button>
+          <button type="button" class="status-btn" data-status="BOS">Boş</button>
+          <button type="button" class="status-btn" data-status="DOLU">Dolu</button>
+        </div>
+      </div>
+
+      <!-- 10s Job Offer Card -->
+      <section id="jobOfferCard" class="card offer-card hidden" aria-live="polite"></section>
+
+      <!-- Active Accepted Job Card -->
+      <section id="activeJobCard" class="card active-job-card hidden"></section>
+
+      <!-- Big Thumb PTT + Voice-to-Address -->
+      <div class="card ptt-card">
+        <div class="section-head">
+          <h2>Göz Yolda Bas-Konuş (PTT)</h2>
+          <small id="pttHint">Basılı tut veya Boşluk / Direksiyon tuşu</small>
+        </div>
+        <div class="ptt-wrap">
+          <button id="pttButton" class="ptt-btn" type="button" aria-pressed="false">
+            <span class="ptt-icon">🎙️</span>
+            <span class="ptt-label" id="pttButtonLabel">BAS-KONUŞ</span>
+            <span class="ptt-sub" id="pttTimerLabel">Ses + Otomatik Adres</span>
+          </button>
+        </div>
+        <div class="voice-compose">
+          <input
+            id="pttTextInput"
+            type="text"
+            placeholder="Sesli anons veya adres söyle/yaz (örn: Moda Caddesi No 42)"
+            autocomplete="off"
+          />
+          <button id="pttSendTextBtn" class="btn btn-secondary" type="button">Anons Et</button>
+        </div>
+        <div id="liveNavCard" class="nav-card hidden"></div>
+      </div>
+
+      <!-- Silent SOS + Radio Log -->
+      <div class="driver-bottom-grid">
+        <div class="card sos-card">
+          <h2>Tek Tık Sessiz SOS</h2>
+          <p class="muted">Ses çıkarmadan canlı konumunu durağa ve en yakın 3 meslektaşına gönderir.</p>
+          <input id="sosNoteInput" type="text" placeholder="Opsiyonel kısa not (örn: Acil durum)" />
+          <button id="sosTriggerBtn" class="btn btn-sos" type="button">SESSİZ SOS GÖNDER</button>
+          <small id="sosFeedback" class="muted"></small>
+        </div>
+
+        <div class="card">
+          <div class="section-head">
+            <h2>Telsiz Akışı</h2>
+            <small id="pttCountLabel">0 anons</small>
+          </div>
+          <div id="pttFeed" class="feed-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DISPATCHER PANEL -->
+    <section id="dispatcherView" class="view-panel">
+      <div class="dispatch-grid">
+        <!-- Left Column: WhatsApp / Location Bridge + Jobs -->
+        <div class="stack">
+          <div class="card">
+            <div class="section-head">
+              <h2>WhatsApp / Konum Köprüsü</h2>
+              <small>10 sn Otomatik Sıra Dağıtımı</small>
+            </div>
+            <form id="dispatchForm" class="dispatch-form">
+              <label for="customerTextInput">Müşteri Adresi veya WhatsApp Harita Linki</label>
+              <textarea
+                id="customerTextInput"
+                rows="3"
+                placeholder="Örn: https://maps.google.com/?q=41.0392,28.9881 veya Kadıköy Moda Caddesi No 42"
+              ></textarea>
+              <div class="preset-row">
+                <button type="button" class="chip-btn" data-preset="https://maps.google.com/?q=41.0385,28.9862 Taksim Meydanı">WhatsApp Konum</button>
+                <button type="button" class="chip-btn" data-preset="Beşiktaş Barbaros Bulvarı No 18">Barbaros Blv</button>
+                <button type="button" class="chip-btn" data-preset="https://yandex.com.tr/maps/?ll=29.0265,40.9875 Kadıköy Moda">Yandex Link</button>
+              </div>
+              <div class="form-row-2">
+                <div>
+                  <label for="customerPhoneInput">Müşteri Tel (Opsiyonel)</label>
+                  <input id="customerPhoneInput" type="text" placeholder="05XX XXX XX XX" />
+                </div>
+                <div>
+                  <label for="selectionModeSelect">Dağıtım Kuralı</label>
+                  <select id="selectionModeSelect">
+                    <option value="fifo">Adil Durak Sırası (FIFO)</option>
+                    <option value="nearest">En Yakın Boş Araç</option>
+                  </select>
+                </div>
+              </div>
+              <div id="dispatchPreview" class="nav-preview muted">Adres ayrıştırma önizlemesi burada görünür.</div>
+              <button class="btn btn-primary" type="submit">Sıradaki Şoföre Gönder (10 sn)</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <h2>İş Dağıtım Kuyruğu</h2>
+              <small id="jobsCountLabel">0 iş</small>
+            </div>
+            <div id="jobsList" class="feed-list"></div>
+          </div>
+        </div>
+
+        <!-- Right Column: Live Map + Fair Queue -->
+        <div class="stack">
+          <div class="card">
+            <div class="section-head">
+              <h2>Canlı Durak Haritası</h2>
+              <small>Duraktayım • Boş • Dolu • SOS</small>
+            </div>
+            <canvas id="stationMapCanvas" width="520" height="300" class="station-canvas"></canvas>
+          </div>
+
+          <div class="card">
+            <div class="section-head">
+              <h2>Adil Durak Sırası (FIFO) &amp; Filo</h2>
+              <small id="fleetSummaryLabel">-</small>
+            </div>
+            <div id="driverQueueList" class="queue-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/vendor/address-parser.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
