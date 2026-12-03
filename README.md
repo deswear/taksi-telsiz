@@ -1,26 +1,36 @@
-# TaksiTelsiz (Zello-Üstü Akıllı Taksi Telsizi & Durak Yönetimi)
+# TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Durak Yönetimi (Çalışan MVP)
 
-**Durum:** Fikir / Planlama aşaması (devam edilmeye hazır)
+**Durum:** Çalışan sıfır-bağımlılıklı Node.js SSE + PWA MVP (**12/12 test yeşil**, yerel & Render deploy hazır)
 
-## 1. Problem (Zello'nun Taksicideki Boşlukları)
+## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
 - Kimin boş/dolu/nerede olduğu görünmediği için herkes aynı anda konuşuyor; adil sıra yok.
 - Müşterinin WhatsApp'tan attığı konum şoföre manuel aktarılıyor.
-- Gece çalışması için sessiz acil durum (SOS) ve yakın meslektaş ağı yok.
+- Gece çalışması için sessiz acil durum (SOS) ve yakın meslektaş uyarısı yok.
 
-## 2. Çözüm & MVP Özellikleri (1 Taksi Durağı / 15–30 Araç)
-- **Göz Yolda Bas-Konuş (PTT):** Dev tek başparmak butonu + Bluetooth direksiyon tuşu desteği.
-- **Ses → Otomatik Adres & Navigasyon:** Anlık ses-metin ayrıştırma ile şoför ekranına tek dokunuşlu *"Yol Tarifi Başlat"* (Yandex/Google Maps) kartı.
-- **Canlı Harita + Adil Durak Sırası:** Boş / Dolu / Duraktayım durumu, FIFO sıra + en yakın boş araç görünümü.
-- **WhatsApp / Telefon Konum Köprüsü:** Gelen müşteri konumu sıradaki/en yakın şoföre *"İşi Al (10 sn)"* kartı olarak düşer; reddedilirse sıradakine geçer.
-- **Tek Tık Sessiz SOS:** Canlı konum + anlık ses, durak ekranına ve en yakın meslektaşlara alarm olarak gider.
+## 2. Mevcut Çalışan Özellikler (`src/` + `public/`)
+- **Göz Yolda Bas-Konuş (PTT) & Otomatik Adres Kartı:** Ses/metin girişinden Türkçe adres, Google Maps ve Yandex Maps koordinatlarını ayrıştırır (`ll=lng,lat` düzeltmesi dahil) ve tek dokunuşlu *"Yol Tarifi Başlat"* kartı üretir.
+- **Adil Durak Sırası (FIFO) + En Yakın Araç Modu:** `DURAKTAYIM` → `BOS` öncelikli FIFO sıra ve koordinata göre en yakın boş araç seçimi.
+- **10 Saniyelik Otomatik İş Teklifi & Fallback:** Sıradaki şoför 10 sn içinde kabul etmezse veya reddederse iş otomatik sonraki adaya geçer; kimse almazsa `UNASSIGNED` olarak dispeçere döner.
+- **Tek Tık Sessiz SOS:** Canlı konum ile en yakın meslektaşlara ve durak dispeçerine anlık alarm yayınlar.
+- **Gerçek Zamanlı SSE + Mobil PWA:** Sıfır dış bağımlılıkla canlı akış, yol geçişi (path traversal) koruması ve `/health` uç noktası.
 
-## 3. İş Modeli
-- Komisyonsuz model: şoföre temel telsiz ücretsiz (freemium), duraklara düşük sabit aylık abonelik (akıllı dispeçer paneli + konum/sıra yönetimi).
+## 3. Hızlı Çalıştırma (Lokal)
+```powershell
+cd C:\Users\lenovo\Projects\taksi-telsiz
+npm start
+```
+Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
+- Panel / PWA: `http://127.0.0.1:3456/`
+- Sağlık kontrolü: `http://127.0.0.1:3456/health`
 
-## 4. Önerilen Teknik Yığın (MVP)
-- **İstemci:** Mobil uyumlu PWA (HTML/CSS/JS, WebRTC veya düşük gecikmeli WebSocket ses, Leaflet/OpenStreetMap).
-- **Sunucu:** Node.js veya Python FastAPI + WebSocket gerçek zamanlı durum/oda yönetimi.
+## 4. Testler
+```powershell
+cd C:\Users\lenovo\Projects\taksi-telsiz
+npm test
+```
+*(12/12 birim & HTTP/SSE entegrasyon testi)*
 
-## 5. Kaldığımız Yer / Sonraki Adım
-- Şoför ekranı (Bas-Konuş + İş Kartı + Tek Tık Navigasyon + SOS) ve Durak Dispeçer Paneli için çalışan yerel web/PWA MVP prototipini kurmak.
+## 5. Canlıya Alma & Durak Pilotu
+- **Render Deploy:** [render.yaml](render.yaml) ile tek tık HTTPS canlı URL (telefondan PWA kurulumu için).
+- **Sahada Pilot Kılavuzu:** [DURAK_PILOT_KILAVUZU.md](DURAK_PILOT_KILAVUZU.md)

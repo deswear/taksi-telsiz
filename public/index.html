@@ -33,6 +33,20 @@
 
     <!-- DRIVER SCREEN -->
     <section id="driverView" class="view-panel active">
+      <div class="flow-strip" aria-label="Şoför Akışı">
+        <span class="flow-step"><span class="flow-num">1</span> Durumunu Seç</span>
+        <span class="flow-sep">→</span>
+        <span class="flow-step"><span class="flow-num">2</span> 10 sn İş Kartını Al</span>
+        <span class="flow-sep">→</span>
+        <span class="flow-step"><span class="flow-num">3</span> Tek Tık Yol Tarifi &amp; PTT</span>
+      </div>
+
+      <!-- 10s Job Offer Card (Pinned Top for Zero Missed Jobs) -->
+      <section id="jobOfferCard" class="card offer-card hidden" aria-live="polite"></section>
+
+      <!-- Active Accepted Job Card -->
+      <section id="activeJobCard" class="card active-job-card hidden"></section>
+
       <div class="card driver-bar">
         <div class="driver-select-wrap">
           <label for="activeDriverSelect">Aktif Araç</label>
@@ -54,12 +68,6 @@
           <button type="button" class="status-btn" data-status="DOLU">Dolu</button>
         </div>
       </div>
-
-      <!-- 10s Job Offer Card -->
-      <section id="jobOfferCard" class="card offer-card hidden" aria-live="polite"></section>
-
-      <!-- Active Accepted Job Card -->
-      <section id="activeJobCard" class="card active-job-card hidden"></section>
 
       <!-- Big Thumb PTT + Voice-to-Address -->
       <div class="card ptt-card">
@@ -108,6 +116,13 @@
 
     <!-- DISPATCHER PANEL -->
     <section id="dispatcherView" class="view-panel">
+      <div class="flow-strip" aria-label="Dispeçer Akışı">
+        <span class="flow-step"><span class="flow-num">1</span> Adres / WhatsApp Linki Yapıştır</span>
+        <span class="flow-sep">→</span>
+        <span class="flow-step"><span class="flow-num">2</span> Önizleme &amp; Sıra Kuralı</span>
+        <span class="flow-sep">→</span>
+        <span class="flow-step"><span class="flow-num">3</span> Sıradaki Şoföre Gönder (10 sn)</span>
+      </div>
       <div class="dispatch-grid">
         <!-- Left Column: WhatsApp / Location Bridge + Jobs -->
         <div class="stack">
