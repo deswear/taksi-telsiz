@@ -2,5 +2,16 @@ node_modules/
 *.log
 *.tmp
 *.bak
+*.bak*
+*.dpapi*
+*.jsonl
+*_state.json
+.env
+.env.*
+*secret*
+*vault*
 .DS_Store
 Thumbs.db
+*_durum.json
+*.sqlite*
+*.db
