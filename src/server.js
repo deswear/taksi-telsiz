@@ -5,7 +5,6 @@ const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
-const { parseAddressInput } = require('./addressParser');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const ADDRESS_PARSER_FILE = path.resolve(__dirname, 'addressParser.js');
@@ -147,22 +146,10 @@ function createServer(options = {}) {
         return;
       }
 
-      if (method === 'POST' && pathname === '/api/parse-address') {
-        const body = await readJsonBody(req);
-        return sendJson(res, 200, parseAddressInput(body.text || ''));
-      }
-
       const driverStatusMatch = pathname.match(/^\/api\/drivers\/([^/]+)\/status$/);
       if (method === 'POST' && driverStatusMatch) {
         const body = await readJsonBody(req);
         const driver = engine.setDriverStatus(driverStatusMatch[1], body.status);
-        return sendJson(res, 200, { driver });
-      }
-
-      const driverLocMatch = pathname.match(/^\/api\/drivers\/([^/]+)\/location$/);
-      if (method === 'POST' && driverLocMatch) {
-        const body = await readJsonBody(req);
-        const driver = engine.updateDriverLocation(driverLocMatch[1], body.lat, body.lng);
         return sendJson(res, 200, { driver });
       }
 

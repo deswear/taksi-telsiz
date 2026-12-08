@@ -181,33 +181,11 @@ class DispatchEngine {
       if (prevStatus !== DRIVER_STATUSES.DURAKTAYIM) {
         driver.queueSeq = this._nextQueueSeq++;
       }
-      if (!driver.activeJobId) {
-        // Return driver near station only if they had no active job? Keep real coords, just update queue.
-      }
     } else if (normalized === DRIVER_STATUSES.BOS) {
       if (!driver.queueSeq) {
         driver.queueSeq = this._nextQueueSeq++;
       }
     }
-
-    const snap = { ...driver };
-    this.emit('driver_updated', snap);
-    return snap;
-  }
-
-  updateDriverLocation(driverId, lat, lng) {
-    const driver = this.drivers.get(driverId);
-    if (!driver) {
-      throw new Error(`Şoför bulunamadı: ${driverId}`);
-    }
-    const numLat = Number(lat);
-    const numLng = Number(lng);
-    if (!isValidLatLng(numLat, numLng)) {
-      throw new Error('Geçersiz GPS koordinatı');
-    }
-    driver.lat = Math.round(numLat * 1e6) / 1e6;
-    driver.lng = Math.round(numLng * 1e6) / 1e6;
-    driver.updatedAt = this.nowFn();
 
     const snap = { ...driver };
     this.emit('driver_updated', snap);
