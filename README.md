@@ -1,5 +1,7 @@
 # TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Durak Yönetimi (Çalışan MVP)
 
+Taksi durakları için canlı telsiz paneli: bas-konuş ve adres metninden harita kartı üretir, boş araçlara adil sırayla iş dağıtır ve tek dokunuşla sessiz SOS yayınlar.
+
 **Durum:** Çalışan sıfır-bağımlılıklı Node.js SSE + PWA MVP (**12/12 test yeşil**, yerel & Render deploy hazır)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
@@ -17,7 +19,8 @@
 
 ## 3. Hızlı Çalıştırma (Lokal)
 ```powershell
-cd C:\Users\lenovo\Projects\taksi-telsiz
+git clone https://github.com/deswear/taksi-telsiz.git
+cd taksi-telsiz
 npm start
 ```
 Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
@@ -26,7 +29,8 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 
 ## 4. Testler
 ```powershell
-cd C:\Users\lenovo\Projects\taksi-telsiz
+git clone https://github.com/deswear/taksi-telsiz.git
+cd taksi-telsiz
 npm test
 ```
 *(12/12 birim & HTTP/SSE entegrasyon testi)*
