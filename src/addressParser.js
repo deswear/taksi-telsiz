@@ -200,9 +200,6 @@
 
   return {
     parseAddressInput,
-    extractCoordsFromText,
-    extractComponents,
-    buildMapLinks,
     isValidLatLng,
   };
 }));
