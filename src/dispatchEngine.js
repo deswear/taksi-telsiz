@@ -405,10 +405,8 @@ class DispatchEngine {
       driverId: driver.id,
       driverName: driver.name,
       driverPlate: driver.plate,
-      channel: String(input.channel || 'Durak Ana Kanal').trim().slice(0, 40),
       transcript,
       audioDataUrl,
-      durationMs: Number.isFinite(input.durationMs) ? Math.max(0, Math.min(60_000, Number(input.durationMs))) : 0,
       parsedAddress: parsedAddress && parsedAddress.hasNavigableTarget ? parsedAddress : null,
       createdAt: this.nowFn(),
     };
@@ -452,7 +450,6 @@ class DispatchEngine {
       lat,
       lng,
       note: String(input.note || 'Sessiz SOS Acil Yardım Çağrısı').trim().slice(0, 240),
-      silent: input.silent !== false,
       status: 'ACTIVE',
       nearestPeers,
       maps: parsed.maps,
@@ -514,8 +511,4 @@ class DispatchEngine {
 
 module.exports = {
   DispatchEngine,
-  DRIVER_STATUSES,
-  DEFAULT_STATION,
-  haversineKm,
-  createDefaultDrivers,
 };

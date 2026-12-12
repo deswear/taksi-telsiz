@@ -10,7 +10,6 @@
     isRecording: false,
     mediaRecorder: null,
     audioChunks: [],
-    recordStartAt: 0,
     recognition: null,
     liveTranscript: '',
     countdownHandle: null,
@@ -527,7 +526,6 @@
     state.isRecording = true;
     state.liveTranscript = '';
     state.audioChunks = [];
-    state.recordStartAt = Date.now();
     els.pttButton.classList.add('recording');
     els.pttButton.setAttribute('aria-pressed', 'true');
     els.pttButtonLabel.textContent = 'KONUŞUYOR...';
@@ -579,7 +577,6 @@
     els.pttButtonLabel.textContent = 'BAS-KONUŞ';
     els.pttTimerLabel.textContent = 'Ses + Otomatik Adres';
 
-    const durationMs = Date.now() - state.recordStartAt;
     if (state.recognition) {
       try { state.recognition.stop(); } catch (_) {}
       state.recognition = null;
@@ -611,7 +608,6 @@
         driverId: state.activeDriverId,
         transcript,
         audioDataUrl,
-        durationMs,
       });
       if (res.message?.parsedAddress) {
         renderNavCard(res.message.parsedAddress);
@@ -696,7 +692,6 @@
           lat,
           lng,
           note: note || 'Sessiz SOS Acil Yardım',
-          silent: true,
         });
         els.sosNoteInput.value = '';
         els.sosFeedback.textContent = 'Sessiz SOS durağa ve en yakın meslektaşlara iletildi.';
