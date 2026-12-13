@@ -1,23 +1,31 @@
-# TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Durak Yönetimi (Çalışan MVP)
+# TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Canlı Durak Simülatörü
 
-Taksi durakları için canlı telsiz paneli: bas-konuş ve adres metninden harita kartı üretir, boş araçlara adil sırayla iş dağıtır ve tek dokunuşla sessiz SOS yayınlar.
+Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
-**Durum:** Çalışan sıfır-bağımlılıklı Node.js SSE + PWA MVP (**12/12 test yeşil**, yerel & Render deploy hazır)
+- **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
+- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (`17/17` birim, entegrasyon ve güvenlik testi yeşil, katı CSP korumalı)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
-- Kimin boş/dolu/nerede olduğu görünmediği için herkes aynı anda konuşuyor; adil sıra yok.
-- Müşterinin WhatsApp'tan attığı konum şoföre manuel aktarılıyor.
-- Gece çalışması için sessiz acil durum (SOS) ve yakın meslektaş uyarısı yok.
+- Kimin durakta, seyirde boş, müşteride veya molada olduğu görünmediği için herkes aynı anda konuşuyor; adil sıra yok.
+- Müşterinin WhatsApp'tan attığı Google/Yandex konum linki şoföre manuel aktarılıyor (`ll=lng,lat` koordinat sırası karışıyor).
+- Gece çalışması için ses çıkarmayan acil durum (Sessiz SOS) ve en yakın 3 meslektaş uyarısı yok.
 
-## 2. Mevcut Çalışan Özellikler (`src/` + `public/`)
-- **Göz Yolda Bas-Konuş (PTT) & Otomatik Adres Kartı:** Ses/metin girişinden Türkçe adres, Google Maps ve Yandex Maps koordinatlarını ayrıştırır (`ll=lng,lat` düzeltmesi dahil) ve tek dokunuşlu *"Yol Tarifi Başlat"* kartı üretir.
-- **Adil Durak Sırası (FIFO) + En Yakın Araç Modu:** `DURAKTAYIM` → `BOS` öncelikli FIFO sıra ve koordinata göre en yakın boş araç seçimi.
-- **10 Saniyelik Otomatik İş Teklifi & Fallback:** Sıradaki şoför 10 sn içinde kabul etmezse veya reddederse iş otomatik sonraki adaya geçer; kimse almazsa `UNASSIGNED` olarak dispeçere döner.
-- **Tek Tık Sessiz SOS:** Canlı konum ile en yakın meslektaşlara ve durak dispeçerine anlık alarm yayınlar.
-- **Gerçek Zamanlı SSE + Mobil PWA:** Sıfır dış bağımlılıkla canlı akış, yol geçişi (path traversal) koruması ve `/health` uç noktası.
+## 2. Çalışan Özellikler (`index.html` + `src/` + `public/`)
+- **Canlı Durak Radarı (`SVG` Harita Görünümü) & 6 Sanal Taksi:** `DURAKTAYIM`, `BOŞ`, `DOLU` ve `MOLADA` durumlarındaki araçların canlı GPS konumları, sıra rozetleri (`#1`, `#2`...), 10 sn aktif çağrı halkaları ve kırmızı acil SOS halkalarıyla görselleştirilir.
+- **Adil Durak Sırası (FIFO) + En Yakın GPS Atama + 10 Sn Otomatik Çağrı Devri:** `DURAKTAYIM` (FIFO) → `BOŞ` önceliği ve `En Yakın Taksi (GPS)` modu hem Node sunucusunda hem tarayıcı içinde birebir aynı `DispatchEngine` çekirdeğiyle çalışır; 10 sn geri sayım dolduğunda veya pas geçildiğinde çağrı otomatik sıradaki taksiye devreder.
+- **🤖 Oto-Sürücü Simülasyonu:** Tek tıkla durak filosunun canlı hareketini, çağrı kabul/devir döngüsünü ve telsiz anons trafiğini tarayıcı içinde sunucusuz simüle eder.
+- **Bas-Konuş (PTT) Web Audio Roger Beep & Türkçe Adres Ayrıştırıcı:** Harici ses dosyası olmadan Web Audio API ile gerçekçi telsiz mandal sesi (*PTT Chirp & Roger Beep*), hazır Türkçe telsiz şablonları (*Moda İskelesi*, *WhatsApp/Google Maps*, *Yandex `ll=` linki*) ve otomatik Google Harita / Yandex Yol Tarifi kartı üretir.
+- **Tek Tık Sessiz SOS & `TR | EN` Dil Geçişi:** Ses çıkarmadan en yakın 3 meslektaşa ve durağa canlı koordinat alarmı gönderir; arayüz anlık Türkçe / İngilizce (`TR | EN`) dil geçişini destekler.
+- **Katı Web Güvenliği & CSP Kalkanı:** Sıfır dış CDN, sıfır `unsafe-eval` / `unsafe-inline`, sıfır `innerHTML` / satır içi `style=` / `on*=`, yol geçişi (path traversal) koruması ve `try/catch` korumalı `localStorage`.
 
-## 3. Hızlı Çalıştırma (Lokal)
+## 3. Hızlı Kullanım
+
+### A) Kurulumsuz Tarayıcı İçi Canlı Simülatör (GitHub Pages)
+Doğrudan tarayıcıda açın: **[https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)**
+*(Ayrıca yerel sunucu modunda bile `?demo=1` parametresiyle sunucusuz simülatör zorlanabilir.)*
+
+### B) Gerçek Zamanlı Node.js SSE Sunucusu (Lokal / Durak Pilotu)
 ```powershell
 git clone https://github.com/deswear/taksi-telsiz.git
 cd taksi-telsiz
@@ -29,12 +37,11 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 
 ## 4. Testler
 ```powershell
-git clone https://github.com/deswear/taksi-telsiz.git
-cd taksi-telsiz
 npm test
 ```
-*(12/12 birim & HTTP/SSE entegrasyon testi)*
+*(17/17 adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
 
 ## 5. Canlıya Alma & Durak Pilotu
-- **Render Deploy:** [render.yaml](render.yaml) ile tek tık HTTPS canlı URL (telefondan PWA kurulumu için).
+- **GitHub Pages (Sunucusuz Simülatör):** Depo kökündeki [index.html](index.html) ve [.nojekyll](.nojekyll) ile `https://deswear.github.io/taksi-telsiz/` üzerinde doğrudan çalışır.
+- **Render Deploy (Çok Kullanıcılı SSE Sunucu):** [render.yaml](render.yaml) ile tek tık HTTPS canlı URL.
 - **Sahada Pilot Kılavuzu:** [DURAK_PILOT_KILAVUZU.md](DURAK_PILOT_KILAVUZU.md)
