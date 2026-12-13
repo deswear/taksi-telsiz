@@ -1,12 +1,14 @@
-const CACHE_NAME = 'taksi-telsiz-v1';
+const CACHE_NAME = 'taksi-telsiz-v2';
 const ASSETS = [
-  '/',
-  '/index.html',
-  '/styles.css',
-  '/app.js',
-  '/vendor/address-parser.js',
-  '/manifest.webmanifest',
-  '/icon.svg',
+  './',
+  './index.html',
+  './styles.css',
+  './simulator.js',
+  './app.js',
+  './vendor/address-parser.js',
+  './vendor/dispatch-engine.js',
+  './manifest.webmanifest',
+  './icon.svg',
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,7 +29,7 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith('/api/')) {
+  if (url.pathname.startsWith('/api/') || url.pathname === '/health') {
     return;
   }
   event.respondWith(

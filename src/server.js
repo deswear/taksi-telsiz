@@ -8,6 +8,7 @@ const { DispatchEngine } = require('./dispatchEngine');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const ADDRESS_PARSER_FILE = path.resolve(__dirname, 'addressParser.js');
+const DISPATCH_ENGINE_FILE = path.resolve(__dirname, 'dispatchEngine.js');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -74,7 +75,7 @@ function sendStaticFile(res, filePath) {
       'X-Frame-Options': 'SAMEORIGIN',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
-        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' data: blob:; connect-src 'self';",
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';",
     });
     res.end(data);
   });
@@ -153,6 +154,13 @@ function createServer(options = {}) {
         return sendJson(res, 200, { driver });
       }
 
+      const driverLocationMatch = pathname.match(/^\/api\/drivers\/([^/]+)\/location$/);
+      if (method === 'POST' && driverLocationMatch) {
+        const body = await readJsonBody(req);
+        const driver = engine.updateDriverLocation(driverLocationMatch[1], body.lat, body.lng);
+        return sendJson(res, 200, { driver });
+      }
+
       if (method === 'POST' && pathname === '/api/jobs') {
         const body = await readJsonBody(req);
         const job = engine.createJob(body);
@@ -201,6 +209,10 @@ function createServer(options = {}) {
 
       if (method === 'GET' && pathname === '/vendor/address-parser.js') {
         return sendStaticFile(res, ADDRESS_PARSER_FILE);
+      }
+
+      if (method === 'GET' && pathname === '/vendor/dispatch-engine.js') {
+        return sendStaticFile(res, DISPATCH_ENGINE_FILE);
       }
 
       if (method === 'GET' && !pathname.startsWith('/api/')) {

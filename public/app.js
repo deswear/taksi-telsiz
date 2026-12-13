@@ -1,28 +1,347 @@
 (function () {
   'use strict';
 
+  const SVG_NS = 'http://www.w3.org/2000/svg';
   const { parseAddressInput } = window.TaksiAddressParser;
+  const { BrowserSimulator, createRadioAudio } = window.TaksiSimulator;
+
+  function safeStorageGet(key, fallback) {
+    try {
+      const val = window.localStorage.getItem(key);
+      return val !== null ? val : fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    try {
+      window.localStorage.setItem(key, String(value));
+    } catch (_) {
+      // Sandboxed iframe or file:// mode without storage access
+    }
+  }
+
+  function clearNode(node) {
+    if (!node) return;
+    while (node.firstChild) {
+      node.removeChild(node.firstChild);
+    }
+  }
+
+  function domEl(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) {
+      node.textContent = String(text);
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      const keys = Object.keys(attrs);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        if (attrs[k] !== undefined && attrs[k] !== null) {
+          node.setAttribute(k, String(attrs[k]));
+        }
+      }
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = String(text);
+    }
+    return node;
+  }
+
+  function safeMapHref(url) {
+    const raw = String(url || '').trim();
+    if (/^(https:\/\/|yandexnavi:\/\/)/i.test(raw)) return raw;
+    return '#';
+  }
+
+  const I18N = {
+    tr: {
+      brandBadge: 'TAKSİ',
+      subtitleSuffixSim: 'Canlı Durak & Telsiz Simülatörü',
+      subtitleSuffixLive: 'Canlı Telsiz & Sıra',
+      connSim: 'Sunucusuz Canlı Simülatör',
+      connSse: 'Canlı SSE',
+      connReconnecting: 'Yeniden Bağlanıyor',
+      autoSimOff: '🤖 Oto-Sürücü Simülasyonu',
+      autoSimOn: '🤖 Oto-Sürücü: AÇIK',
+      simReset: '↺ Sıfırla',
+      audioOn: '🔊 Telsiz Sesi',
+      audioOff: '🔇 Sessiz',
+      tabCockpit: 'Canlı Kokpit',
+      tabDriver: 'Şoför Ekranı',
+      tabDispatcher: 'Durak Dispeçer',
+      radarTitle: 'Canlı Durak Radarı (6 Sanal Taksi & GPS)',
+      radarSubtitle: 'Taksi ikonuna tıklayarak aktif şoför seçebilirsiniz • Çağrı ve SOS halkaları canlıdır',
+      radarStandLabel: 'DURAK',
+      radarCustomerLabel: 'Müşteri',
+      statusDuraktayim: 'Duraktayım',
+      statusBos: 'Boş',
+      statusDolu: 'Dolu',
+      statusMola: 'Molada',
+      legendOffer: '10 sn Çağrı Halkası',
+      legendSos: 'SOS Halkası',
+      driverStep1: 'Durumunu Seç',
+      driverStep2: '10 sn İş Kartını Al',
+      driverStep3: 'Tek Tık Yol Tarifi & PTT',
+      activeVehicleLabel: 'Aktif Araç',
+      queueRankFmt: 'Sıra #{rank} ({status})',
+      coordsFmt: 'Konum: {lat}, {lng}',
+      myStatusTitle: 'Durumum',
+      pttTitle: 'Göz Yolda Bas-Konuş (PTT)',
+      pttHintDefault: 'Basılı tut veya Boşluk tuşu • Roger Beep aktif',
+      pttHintEmpty: 'Telsiz mandal sesi çaldı — anons için şablon seçin veya adres yazın.',
+      pttIdleLabel: 'BAS-KONUŞ',
+      pttIdleSub: 'Telsiz Mandal + Otomatik Adres',
+      pttTalkingLabel: 'KONUŞUYOR...',
+      pttTalkingSub: 'Bırakınca Roger Beep ile gönderilir',
+      pttPresetModa: '🎙️ Moda İskelesi Anons',
+      pttPresetWhatsapp: '📍 WhatsApp/Google Konum',
+      pttPresetYandex: '🧭 Yandex ll= Link',
+      pttPlaceholder: 'Sesli anons veya adres söyle/yaz (örn: Kadıköy Moda İskelesi önü acil taksi)',
+      pttBroadcastBtn: 'Anons Et',
+      detectedAddrPrefix: 'Algılanan Adres: ',
+      googleStartBtn: 'Google Harita Başlat',
+      yandexStartBtn: 'Yandex Yol Tarifi Başlat',
+      yandexNaviBtn: 'Yandex Navi',
+      sosTitle: 'Tek Tık Sessiz SOS',
+      sosDesc: 'Ses çıkarmadan canlı konumunu durağa ve en yakın 3 meslektaşına gönderir.',
+      sosNotePlaceholder: 'Opsiyonel kısa not (örn: Acil durum)',
+      sosSendBtn: 'SESSİZ SOS GÖNDER',
+      sosDefaultNote: 'Sessiz SOS Acil Yardım',
+      sosSentFeedback: 'Sessiz SOS durağa ve en yakın 3 meslektaşa iletildi.',
+      sosBannerTitle: '🚨 AKTİF SESSİZ SOS — ',
+      sosLocPrefix: 'Konum: ',
+      sosNotePrefix: ' • Not: ',
+      sosNearestPrefix: 'En Yakın 3 Meslektaş: ',
+      sosGoGoogle: 'Konuma Git (Google)',
+      sosGoYandex: 'Konuma Git (Yandex)',
+      sosResolveBtn: 'Müdahale Edildi / Kapat',
+      sosResolvedBy: 'Durak Dispeçeri',
+      radioFeedTitle: 'Telsiz Akışı',
+      pttCountFmt: '{count} anons',
+      pttEmpty: 'Henüz telsiz anonsu yok. Hazır şablonla veya Bas-Konuş ile anons yapın.',
+      voiceOnlyTag: '[Sesli anons]',
+      dispStep1: 'Adres / WhatsApp Linki Yapıştır',
+      dispStep2: 'FIFO veya En Yakın GPS Seç',
+      dispStep3: '10 sn Otomatik Çağrı Devri',
+      bridgeTitle: 'WhatsApp / Konum Çağrı Köprüsü',
+      bridgeSub: '10 sn Otomatik Sıra Dağıtımı',
+      customerAddrLabel: 'Müşteri Adresi veya WhatsApp Harita Linki',
+      customerAddrPlaceholder: 'Örn: https://maps.google.com/?q=41.0392,28.9881 veya Kadıköy Moda İskelesi önü acil taksi',
+      presetWhatsapp: 'WhatsApp Konum',
+      presetModa: 'Moda İskelesi',
+      presetBarbaros: 'Barbaros Blv',
+      presetYandex: 'Yandex ll= Link',
+      customerPhoneLabel: 'Müşteri Tel (Opsiyonel)',
+      dispatchRuleLabel: 'Dağıtım Kuralı',
+      ruleFifo: 'Adil Durak Sırası (FIFO)',
+      ruleNearest: 'En Yakın Taksi (GPS)',
+      dispatchPreviewIdle: 'Adres ayrıştırma önizlemesi burada görünür.',
+      dispatchPreviewDetected: 'Algılanan: {addr}{coords} • Güven: {conf}',
+      dispatchPreviewSent: 'Çağrı sıradaki taksiye iletildi (10 sn geri sayım aktif).',
+      dispatchSubmitBtn: 'Sıradaki Şoföre Gönder (10 sn)',
+      jobsQueueTitle: 'İş Dağıtım Kuyruğu',
+      jobsCountFmt: '{count} iş',
+      jobsEmpty: 'Henüz iş dağıtımı yapılmadı.',
+      fairQueueTitle: 'Adil Durak Sırası (FIFO) & Filo',
+      fairQueueSub: 'DURAKTAYIM → BOŞ → DOLU/MOLADA',
+      fleetSummaryFmt: 'Durakta: {stand} • Boş: {bos} • Dolu: {dolu} • Molada: {mola}',
+      busyRank: 'Meşgul',
+      breakRank: 'Molada',
+      distToStandFmt: 'Durağa mesafe: {km} km • GPS: {lat}, {lng}',
+      offerTitle: 'Yeni İş Teklifi',
+      offerTargetPrefix: 'Teklif Edilen Taksi: ',
+      pickupAddrLabel: 'Alış Adresi: ',
+      phonePrefix: 'Tel: ',
+      secSuffix: 'sn',
+      googleMapBtn: 'Google Harita',
+      yandexRouteBtn: 'Yandex Yol Tarifi',
+      acceptJobBtn: 'İşi Al',
+      rejectJobBtn: 'Pas Geç',
+      activeRideTitle: 'Aktif Yolculuk',
+      confirmedBadge: 'Onaylandı',
+      destinationLabel: 'Hedef: ',
+      completeBosBtn: 'Yolculuğu Bitir (Boş)',
+      completeDurakBtn: 'Durağa Dön (Sıraya Gir)',
+      jobOfferedPrefix: 'Teklif: ',
+      jobAssignedPrefix: 'Atanan: ',
+      jobFlowPrefix: 'Akış: ',
+    },
+    en: {
+      brandBadge: 'TAXI',
+      subtitleSuffixSim: 'Live Stand & Radio Web Simulator',
+      subtitleSuffixLive: 'Live Radio & Fair Queue',
+      connSim: 'Serverless Live Simulator',
+      connSse: 'Live SSE',
+      connReconnecting: 'Reconnecting...',
+      autoSimOff: '🤖 Auto-Driver Simulation',
+      autoSimOn: '🤖 Auto-Driver: ON',
+      simReset: '↺ Reset',
+      audioOn: '🔊 Radio Audio',
+      audioOff: '🔇 Muted',
+      tabCockpit: 'Live Cockpit',
+      tabDriver: 'Driver View',
+      tabDispatcher: 'Dispatcher',
+      radarTitle: 'Live Station Radar (6 Virtual Taxis & GPS)',
+      radarSubtitle: 'Click any taxi marker to select driver • Offer & SOS rings update live',
+      radarStandLabel: 'STAND',
+      radarCustomerLabel: 'Pickup',
+      statusDuraktayim: 'At Stand',
+      statusBos: 'Available',
+      statusDolu: 'Occupied',
+      statusMola: 'On Break',
+      legendOffer: '10s Offer Ring',
+      legendSos: 'SOS Ring',
+      driverStep1: 'Set Status',
+      driverStep2: 'Accept 10s Offer',
+      driverStep3: '1-Tap Navigation & PTT',
+      activeVehicleLabel: 'Active Taxi',
+      queueRankFmt: 'Queue #{rank} ({status})',
+      coordsFmt: 'GPS: {lat}, {lng}',
+      myStatusTitle: 'My Status',
+      pttTitle: 'Eyes-on-Road Push-to-Talk (PTT)',
+      pttHintDefault: 'Hold button or Space key • Roger Beep enabled',
+      pttHintEmpty: 'Radio chirp played — pick a template or enter an address to broadcast.',
+      pttIdleLabel: 'PUSH-TO-TALK',
+      pttIdleSub: 'Radio Chirp + Auto Address',
+      pttTalkingLabel: 'TRANSMITTING...',
+      pttTalkingSub: 'Release to send with Roger Beep',
+      pttPresetModa: '🎙️ Moda Pier Call',
+      pttPresetWhatsapp: '📍 WhatsApp/Google Pin',
+      pttPresetYandex: '🧭 Yandex ll= Link',
+      pttPlaceholder: 'Speak or type radio address (e.g. Kadıköy Moda İskelesi önü acil taksi)',
+      pttBroadcastBtn: 'Broadcast',
+      detectedAddrPrefix: 'Detected Address: ',
+      googleStartBtn: 'Open Google Maps',
+      yandexStartBtn: 'Open Yandex Route',
+      yandexNaviBtn: 'Yandex Navi',
+      sosTitle: '1-Tap Silent SOS',
+      sosDesc: 'Silently transmits live GPS alert to the dispatcher and 3 nearest colleagues.',
+      sosNotePlaceholder: 'Optional short note (e.g. Emergency assistance)',
+      sosSendBtn: 'SEND SILENT SOS',
+      sosDefaultNote: 'Silent SOS Emergency Alert',
+      sosSentFeedback: 'Silent SOS delivered to station and 3 nearest colleagues.',
+      sosBannerTitle: '🚨 ACTIVE SILENT SOS — ',
+      sosLocPrefix: 'Location: ',
+      sosNotePrefix: ' • Note: ',
+      sosNearestPrefix: '3 Nearest Colleagues: ',
+      sosGoGoogle: 'Navigate (Google)',
+      sosGoYandex: 'Navigate (Yandex)',
+      sosResolveBtn: 'Resolved / Dismiss',
+      sosResolvedBy: 'Station Dispatcher',
+      radioFeedTitle: 'Radio Feed',
+      pttCountFmt: '{count} transmissions',
+      pttEmpty: 'No radio transmissions yet. Use a preset chip or Push-to-Talk.',
+      voiceOnlyTag: '[Voice transmission]',
+      dispStep1: 'Paste Address / WhatsApp Link',
+      dispStep2: 'Choose FIFO or Nearest GPS',
+      dispStep3: '10s Auto Call Handover',
+      bridgeTitle: 'WhatsApp / Location Call Bridge',
+      bridgeSub: '10s Auto Queue Handover',
+      customerAddrLabel: 'Customer Address or WhatsApp Map Link',
+      customerAddrPlaceholder: 'e.g. https://maps.google.com/?q=41.0392,28.9881 or Kadıköy Moda İskelesi',
+      presetWhatsapp: 'WhatsApp Pin',
+      presetModa: 'Moda Pier',
+      presetBarbaros: 'Barbaros Blvd',
+      presetYandex: 'Yandex ll= Link',
+      customerPhoneLabel: 'Customer Phone (Optional)',
+      dispatchRuleLabel: 'Dispatch Rule',
+      ruleFifo: 'Fair Stand Queue (FIFO)',
+      ruleNearest: 'Nearest Taxi (GPS)',
+      dispatchPreviewIdle: 'Parsed address & coordinates preview will appear here.',
+      dispatchPreviewDetected: 'Detected: {addr}{coords} • Confidence: {conf}',
+      dispatchPreviewSent: 'Call offered to next taxi (10s countdown active).',
+      dispatchSubmitBtn: 'Dispatch to Next Taxi (10s)',
+      jobsQueueTitle: 'Dispatch Jobs Queue',
+      jobsCountFmt: '{count} jobs',
+      jobsEmpty: 'No calls dispatched yet.',
+      fairQueueTitle: 'Fair Stand Queue (FIFO) & Fleet',
+      fairQueueSub: 'AT STAND → AVAILABLE → OCCUPIED/BREAK',
+      fleetSummaryFmt: 'At Stand: {stand} • Available: {bos} • Occupied: {dolu} • Break: {mola}',
+      busyRank: 'Occupied',
+      breakRank: 'On Break',
+      distToStandFmt: 'Distance to stand: {km} km • GPS: {lat}, {lng}',
+      offerTitle: 'Incoming Ride Offer',
+      offerTargetPrefix: 'Offered Taxi: ',
+      pickupAddrLabel: 'Pickup: ',
+      phonePrefix: 'Phone: ',
+      secSuffix: 's',
+      googleMapBtn: 'Google Maps',
+      yandexRouteBtn: 'Yandex Route',
+      acceptJobBtn: 'Accept Ride',
+      rejectJobBtn: 'Pass',
+      activeRideTitle: 'Active Ride',
+      confirmedBadge: 'Confirmed',
+      destinationLabel: 'Destination: ',
+      completeBosBtn: 'Complete Ride (Available)',
+      completeDurakBtn: 'Return to Stand (Join FIFO)',
+      jobOfferedPrefix: 'Offered: ',
+      jobAssignedPrefix: 'Assigned: ',
+      jobFlowPrefix: 'Handover: ',
+    },
+  };
+
+  const radioAudio = createRadioAudio({
+    muted: safeStorageGet('taksi_audio_muted', '0') === '1',
+  });
 
   const state = {
     data: null,
-    activeDriverId: localStorage.getItem('taksi_driver_id') || 'drv-1',
-    mode: localStorage.getItem('taksi_ui_mode') || 'driver',
+    lang: safeStorageGet('taksi_lang', 'tr') === 'en' ? 'en' : 'tr',
+    activeDriverId: safeStorageGet('taksi_driver_id', 'drv-1'),
+    mode: safeStorageGet('taksi_ui_mode', 'cockpit'),
+    isSimulator: false,
+    simulator: null,
     isRecording: false,
     mediaRecorder: null,
     audioChunks: [],
     recognition: null,
     liveTranscript: '',
     countdownHandle: null,
+    lastNavParsed: null,
   };
+
+  if (state.mode !== 'cockpit' && state.mode !== 'driver' && state.mode !== 'dispatcher') {
+    state.mode = 'cockpit';
+  }
+
+  function t(key, vars) {
+    const dict = I18N[state.lang] || I18N.tr;
+    let str = dict[key] !== undefined ? dict[key] : (I18N.tr[key] || key);
+    if (vars) {
+      const names = Object.keys(vars);
+      for (let i = 0; i < names.length; i++) {
+        const k = names[i];
+        str = str.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+      }
+    }
+    return str;
+  }
 
   const els = {
     stationSubtitle: document.getElementById('stationSubtitle'),
     connBadge: document.getElementById('connBadge'),
+    autoSimBtn: document.getElementById('autoSimBtn'),
+    simResetBtn: document.getElementById('simResetBtn'),
+    audioToggleBtn: document.getElementById('audioToggleBtn'),
+    langTrBtn: document.getElementById('langTrBtn'),
+    langEnBtn: document.getElementById('langEnBtn'),
+    tabCockpitBtn: document.getElementById('tabCockpitBtn'),
     tabDriverBtn: document.getElementById('tabDriverBtn'),
     tabDispatcherBtn: document.getElementById('tabDispatcherBtn'),
+    workspaceGrid: document.getElementById('workspaceGrid'),
     driverView: document.getElementById('driverView'),
     dispatcherView: document.getElementById('dispatcherView'),
     sosBanner: document.getElementById('sosBanner'),
+    stationRadarSvg: document.getElementById('stationRadarSvg'),
+    fleetSummaryLabel: document.getElementById('fleetSummaryLabel'),
     activeDriverSelect: document.getElementById('activeDriverSelect'),
     driverQueueBadge: document.getElementById('driverQueueBadge'),
     driverCoordsLabel: document.getElementById('driverCoordsLabel'),
@@ -32,8 +351,10 @@
     pttButton: document.getElementById('pttButton'),
     pttButtonLabel: document.getElementById('pttButtonLabel'),
     pttTimerLabel: document.getElementById('pttTimerLabel'),
+    pttHint: document.getElementById('pttHint'),
     pttTextInput: document.getElementById('pttTextInput'),
     pttSendTextBtn: document.getElementById('pttSendTextBtn'),
+    pttPresetBtns: Array.from(document.querySelectorAll('[data-ptt-preset]')),
     liveNavCard: document.getElementById('liveNavCard'),
     sosNoteInput: document.getElementById('sosNoteInput'),
     sosTriggerBtn: document.getElementById('sosTriggerBtn'),
@@ -47,46 +368,39 @@
     dispatchPreview: document.getElementById('dispatchPreview'),
     jobsCountLabel: document.getElementById('jobsCountLabel'),
     jobsList: document.getElementById('jobsList'),
-    stationMapCanvas: document.getElementById('stationMapCanvas'),
-    fleetSummaryLabel: document.getElementById('fleetSummaryLabel'),
     driverQueueList: document.getElementById('driverQueueList'),
     presetBtns: Array.from(document.querySelectorAll('[data-preset]')),
   };
 
-  function safeHtml(str) {
-    return String(str == null ? '' : str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
-  function safeMapHref(url) {
-    const raw = String(url || '').trim();
-    if (/^(https:\/\/|yandexnavi:\/\/)/i.test(raw)) return raw;
-    return '#';
-  }
-
   function formatStatusLabel(status) {
-    if (status === 'DURAKTAYIM') return 'Duraktayım';
-    if (status === 'BOS') return 'Boş';
-    if (status === 'DOLU') return 'Dolu';
+    if (status === 'DURAKTAYIM') return t('statusDuraktayim');
+    if (status === 'BOS') return t('statusBos');
+    if (status === 'DOLU') return t('statusDolu');
+    if (status === 'MOLA') return t('statusMola');
     return status || '-';
   }
 
   function statusPillClass(status) {
     if (status === 'DURAKTAYIM') return 'pill-info';
     if (status === 'BOS') return 'pill-ok';
+    if (status === 'MOLA') return 'pill-purple';
     return 'pill-warn';
   }
 
   function formatTime(ts) {
     if (!ts) return '';
-    return new Date(ts).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const locale = state.lang === 'en' ? 'en-GB' : 'tr-TR';
+    return new Date(ts).toLocaleTimeString(locale, {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
   }
 
   async function api(url, method = 'GET', body = null) {
+    if (state.isSimulator && state.simulator) {
+      return state.simulator.api(url, method, body);
+    }
     const opts = { method, headers: {} };
     if (body !== null) {
       opts.headers['Content-Type'] = 'application/json';
@@ -95,399 +409,774 @@
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(data.error || `HTTP ${res.status}`);
+      throw new Error(data.error || ('HTTP ' + res.status));
     }
     return data;
   }
 
+  function applyStaticTranslations() {
+    document.documentElement.lang = state.lang;
+    els.langTrBtn.classList.toggle('active', state.lang === 'tr');
+    els.langEnBtn.classList.toggle('active', state.lang === 'en');
+
+    const textNodes = document.querySelectorAll('[data-i18n]');
+    for (let i = 0; i < textNodes.length; i++) {
+      const node = textNodes[i];
+      const key = node.getAttribute('data-i18n');
+      if (key) node.textContent = t(key);
+    }
+
+    const phNodes = document.querySelectorAll('[data-i18n-placeholder]');
+    for (let i = 0; i < phNodes.length; i++) {
+      const node = phNodes[i];
+      const key = node.getAttribute('data-i18n-placeholder');
+      if (key) node.setAttribute('placeholder', t(key));
+    }
+
+    updateToolbarButtons();
+    updateDispatchPreviewText();
+    if (state.lastNavParsed) {
+      renderNavCard(state.lastNavParsed);
+    }
+  }
+
+  function updateToolbarButtons() {
+    const muted = radioAudio.isMuted();
+    els.audioToggleBtn.textContent = muted ? t('audioOff') : t('audioOn');
+    els.audioToggleBtn.setAttribute('aria-pressed', muted ? 'false' : 'true');
+
+    if (state.isSimulator && state.simulator) {
+      const running = state.simulator.isAutoSimRunning();
+      els.autoSimBtn.classList.remove('hidden');
+      els.simResetBtn.classList.remove('hidden');
+      els.autoSimBtn.classList.toggle('active', running);
+      els.autoSimBtn.setAttribute('aria-pressed', running ? 'true' : 'false');
+      els.autoSimBtn.textContent = running ? t('autoSimOn') : t('autoSimOff');
+      els.connBadge.textContent = t('connSim');
+      els.connBadge.className = 'pill pill-info';
+    } else {
+      els.autoSimBtn.classList.add('hidden');
+      els.simResetBtn.classList.add('hidden');
+    }
+  }
+
+  function setLanguage(lang) {
+    state.lang = lang === 'en' ? 'en' : 'tr';
+    safeStorageSet('taksi_lang', state.lang);
+    applyStaticTranslations();
+    renderAll();
+  }
+
   function switchMode(mode) {
-    state.mode = mode === 'dispatcher' ? 'dispatcher' : 'driver';
-    localStorage.setItem('taksi_ui_mode', state.mode);
+    const next = mode === 'driver' || mode === 'dispatcher' ? mode : 'cockpit';
+    state.mode = next;
+    safeStorageSet('taksi_ui_mode', state.mode);
+
+    if (els.tabCockpitBtn) {
+      els.tabCockpitBtn.classList.toggle('active', state.mode === 'cockpit');
+    }
     els.tabDriverBtn.classList.toggle('active', state.mode === 'driver');
     els.tabDispatcherBtn.classList.toggle('active', state.mode === 'dispatcher');
-    els.driverView.classList.toggle('active', state.mode === 'driver');
-    els.dispatcherView.classList.toggle('active', state.mode === 'dispatcher');
-    renderStationMap();
+
+    if (els.workspaceGrid) {
+      els.workspaceGrid.className = 'workspace-grid mode-' + state.mode;
+    }
+
+    const showDriver = state.mode === 'cockpit' || state.mode === 'driver';
+    const showDispatcher = state.mode === 'cockpit' || state.mode === 'dispatcher';
+    els.driverView.classList.toggle('active', showDriver);
+    els.dispatcherView.classList.toggle('active', showDispatcher);
+
+    renderStationRadar();
+  }
+
+  function buildMapLinkButton(url, label, btnClass) {
+    const a = domEl('a', 'btn ' + btnClass, label);
+    a.setAttribute('href', safeMapHref(url));
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+    return a;
   }
 
   function renderDriverSelector() {
-    const drivers = state.data?.drivers || [];
+    const drivers = (state.data && state.data.drivers) || [];
     if (!drivers.some((d) => d.id === state.activeDriverId) && drivers.length > 0) {
       state.activeDriverId = drivers[0].id;
     }
     const currentVal = state.activeDriverId;
-    els.activeDriverSelect.innerHTML = drivers
-      .map(
-        (d) =>
-          `<option value="${safeHtml(d.id)}">${safeHtml(d.plate)} — ${safeHtml(d.name)} (${safeHtml(formatStatusLabel(d.status))})</option>`
-      )
-      .join('');
+    clearNode(els.activeDriverSelect);
+
+    for (let i = 0; i < drivers.length; i++) {
+      const d = drivers[i];
+      const opt = domEl(
+        'option',
+        '',
+        d.plate + ' — ' + d.name + ' (' + formatStatusLabel(d.status) + ')'
+      );
+      opt.value = d.id;
+      els.activeDriverSelect.appendChild(opt);
+    }
     els.activeDriverSelect.value = currentVal;
 
     const active = drivers.find((d) => d.id === state.activeDriverId);
-    const fairQueue = state.data?.fairQueue || [];
+    const fairQueue = (state.data && state.data.fairQueue) || [];
     const rank = fairQueue.findIndex((d) => d.id === state.activeDriverId);
 
     if (active) {
-      els.driverCoordsLabel.textContent = `Konum: ${active.lat.toFixed(4)}, ${active.lng.toFixed(4)}`;
-      els.driverQueueBadge.textContent =
-        rank >= 0 ? `Sıra #${rank + 1} (${formatStatusLabel(active.status)})` : formatStatusLabel(active.status);
-      els.driverQueueBadge.className = `pill ${statusPillClass(active.status)}`;
-      els.statusBtns.forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.status === active.status);
+      els.driverCoordsLabel.textContent = t('coordsFmt', {
+        lat: active.lat.toFixed(4),
+        lng: active.lng.toFixed(4),
       });
+      els.driverQueueBadge.textContent =
+        rank >= 0
+          ? t('queueRankFmt', { rank: rank + 1, status: formatStatusLabel(active.status) })
+          : formatStatusLabel(active.status);
+      els.driverQueueBadge.className = 'pill ' + statusPillClass(active.status);
+
+      for (let i = 0; i < els.statusBtns.length; i++) {
+        const btn = els.statusBtns[i];
+        btn.classList.toggle('active', btn.dataset.status === active.status);
+      }
     }
   }
 
   function renderJobCards() {
-    const jobs = state.data?.jobs || [];
+    const jobs = (state.data && state.data.jobs) || [];
     const activeDriverId = state.activeDriverId;
-    const offer = jobs.find((j) => j.status === 'OFFERED' && j.offeredDriverId === activeDriverId);
-    const activeJob = jobs.find((j) => j.status === 'ACCEPTED' && j.assignedDriverId === activeDriverId);
+
+    let offer = jobs.find((j) => j.status === 'OFFERED' && j.offeredDriverId === activeDriverId);
+    if (!offer && state.isSimulator) {
+      offer = jobs.find((j) => j.status === 'OFFERED');
+    }
+
+    let activeJob = jobs.find((j) => j.status === 'ACCEPTED' && j.assignedDriverId === activeDriverId);
+    if (!activeJob && state.isSimulator) {
+      activeJob = jobs.find((j) => j.status === 'ACCEPTED');
+    }
 
     if (state.countdownHandle) {
       clearInterval(state.countdownHandle);
       state.countdownHandle = null;
     }
 
+    clearNode(els.jobOfferCard);
     if (offer) {
+      const offerDriverId = offer.offeredDriverId;
       const addr = offer.parsedAddress || {};
       const maps = addr.maps || {};
       const totalMs = offer.offerTimeoutMs || 10000;
+
+      const head = domEl('div', 'section-head');
+      head.appendChild(domEl('h2', '', t('offerTitle')));
+      const secBadge = domEl('span', 'pill pill-warn', '10 ' + t('secSuffix'));
+      secBadge.id = 'offerSecLeft';
+      head.appendChild(secBadge);
+
+      const barSvg = svgEl('svg', {
+        class: 'countdown-svg',
+        viewBox: '0 0 100 8',
+        preserveAspectRatio: 'none',
+      });
+      barSvg.appendChild(svgEl('rect', { class: 'countdown-bg', x: 0, y: 0, width: 100, height: 8, rx: 4 }));
+      const fillRect = svgEl('rect', {
+        id: 'offerBarFill',
+        class: 'countdown-fill',
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 8,
+        rx: 4,
+      });
+      barSvg.appendChild(fillRect);
+
+      const targetLine = domEl('div', 'muted');
+      const targetStrong = domEl('strong', '', offer.offeredDriverName || offerDriverId);
+      targetLine.appendChild(document.createTextNode(t('offerTargetPrefix')));
+      targetLine.appendChild(targetStrong);
+
+      const addrLine = domEl('div', '');
+      addrLine.appendChild(domEl('strong', '', t('pickupAddrLabel')));
+      addrLine.appendChild(document.createTextNode(addr.cleanAddress || offer.customerText));
+
+      els.jobOfferCard.appendChild(head);
+      els.jobOfferCard.appendChild(barSvg);
+      els.jobOfferCard.appendChild(targetLine);
+      els.jobOfferCard.appendChild(addrLine);
+
+      if (offer.customerPhone) {
+        els.jobOfferCard.appendChild(domEl('div', 'muted', t('phonePrefix') + offer.customerPhone));
+      }
+
+      if (maps.googleUrl || maps.yandexUrl) {
+        const navRow = domEl('div', 'nav-actions');
+        if (maps.googleUrl) {
+          navRow.appendChild(buildMapLinkButton(maps.googleUrl, t('googleMapBtn'), 'btn-map-google'));
+        }
+        if (maps.yandexUrl) {
+          navRow.appendChild(buildMapLinkButton(maps.yandexUrl, t('yandexRouteBtn'), 'btn-map-yandex'));
+        }
+        els.jobOfferCard.appendChild(navRow);
+      }
+
+      const actions = domEl('div', 'offer-actions');
+      const acceptBtn = domEl('button', 'btn btn-accept', t('acceptJobBtn'));
+      acceptBtn.id = 'btnAcceptOffer';
+      acceptBtn.type = 'button';
+      acceptBtn.addEventListener('click', async () => {
+        try {
+          await api('/api/jobs/' + encodeURIComponent(offer.id) + '/accept', 'POST', {
+            driverId: offerDriverId,
+          });
+          await refreshState();
+        } catch (err) {
+          els.pttHint.textContent = err.message;
+        }
+      });
+
+      const rejectBtn = domEl('button', 'btn btn-reject', t('rejectJobBtn'));
+      rejectBtn.id = 'btnRejectOffer';
+      rejectBtn.type = 'button';
+      rejectBtn.addEventListener('click', async () => {
+        try {
+          await api('/api/jobs/' + encodeURIComponent(offer.id) + '/reject', 'POST', {
+            driverId: offerDriverId,
+          });
+          await refreshState();
+        } catch (err) {
+          els.pttHint.textContent = err.message;
+        }
+      });
+
+      actions.appendChild(acceptBtn);
+      actions.appendChild(rejectBtn);
+      els.jobOfferCard.appendChild(actions);
+      els.jobOfferCard.classList.remove('hidden');
+
       const updateOfferCountdown = () => {
         const leftMs = Math.max(0, (offer.offerExpiresAt || Date.now()) - Date.now());
         const sec = Math.ceil(leftMs / 1000);
         const pct = Math.max(0, Math.min(100, (leftMs / totalMs) * 100));
-        const secEl = document.getElementById('offerSecLeft');
-        const fillEl = document.getElementById('offerBarFill');
-        if (secEl) secEl.textContent = `${sec} sn`;
-        if (fillEl) fillEl.style.width = `${pct}%`;
+        secBadge.textContent = sec + ' ' + t('secSuffix');
+        fillRect.setAttribute('width', pct.toFixed(2));
       };
 
-      els.jobOfferCard.classList.remove('hidden');
-      els.jobOfferCard.innerHTML = `
-        <div class="section-head">
-          <h2>Yeni İş Teklifi</h2>
-          <span id="offerSecLeft" class="pill pill-warn">10 sn</span>
-        </div>
-        <div class="countdown-track"><div id="offerBarFill" class="countdown-fill" style="width:100%"></div></div>
-        <div><strong>Alış Adresi:</strong> ${safeHtml(addr.cleanAddress || offer.customerText)}</div>
-        ${offer.customerPhone ? `<div class="muted">Tel: ${safeHtml(offer.customerPhone)}</div>` : ''}
-        <div class="nav-actions">
-          ${maps.googleUrl ? `<a class="btn btn-map-google" href="${safeHtml(safeMapHref(maps.googleUrl))}" target="_blank" rel="noopener">Google Harita</a>` : ''}
-          ${maps.yandexUrl ? `<a class="btn btn-map-yandex" href="${safeHtml(safeMapHref(maps.yandexUrl))}" target="_blank" rel="noopener">Yandex Yol Tarifi</a>` : ''}
-        </div>
-        <div class="offer-actions">
-          <button id="btnAcceptOffer" class="btn btn-accept" type="button">İşi Al</button>
-          <button id="btnRejectOffer" class="btn btn-reject" type="button">Pas Geç</button>
-        </div>
-      `;
       updateOfferCountdown();
       state.countdownHandle = setInterval(updateOfferCountdown, 150);
-
-      document.getElementById('btnAcceptOffer').onclick = async () => {
-        try {
-          await api(`/api/jobs/${encodeURIComponent(offer.id)}/accept`, 'POST', { driverId: activeDriverId });
-          await refreshState();
-        } catch (err) {
-          alert(err.message);
-        }
-      };
-      document.getElementById('btnRejectOffer').onclick = async () => {
-        try {
-          await api(`/api/jobs/${encodeURIComponent(offer.id)}/reject`, 'POST', { driverId: activeDriverId });
-          await refreshState();
-        } catch (err) {
-          alert(err.message);
-        }
-      };
     } else {
       els.jobOfferCard.classList.add('hidden');
-      els.jobOfferCard.innerHTML = '';
     }
 
+    clearNode(els.activeJobCard);
     if (activeJob) {
+      const assignedId = activeJob.assignedDriverId;
       const addr = activeJob.parsedAddress || {};
       const maps = addr.maps || {};
-      els.activeJobCard.classList.remove('hidden');
-      els.activeJobCard.innerHTML = `
-        <div class="section-head">
-          <h2>Aktif Yolculuk</h2>
-          <span class="pill pill-ok">Onaylandı</span>
-        </div>
-        <div><strong>Hedef:</strong> ${safeHtml(addr.cleanAddress || activeJob.customerText)}</div>
-        <div class="nav-actions">
-          ${maps.googleUrl ? `<a class="btn btn-map-google" href="${safeHtml(safeMapHref(maps.googleUrl))}" target="_blank" rel="noopener">Google Yol Tarifi</a>` : ''}
-          ${maps.yandexUrl ? `<a class="btn btn-map-yandex" href="${safeHtml(safeMapHref(maps.yandexUrl))}" target="_blank" rel="noopener">Yandex Yol Tarifi</a>` : ''}
-        </div>
-        <div class="offer-actions">
-          <button id="btnCompleteBos" class="btn btn-primary" type="button">Yolculuğu Bitir (Boş)</button>
-          <button id="btnCompleteDurak" class="btn btn-secondary" type="button">Durağa Dön (Sıraya Gir)</button>
-        </div>
-      `;
-      document.getElementById('btnCompleteBos').onclick = async () => {
-        await api(`/api/jobs/${encodeURIComponent(activeJob.id)}/complete`, 'POST', {
-          driverId: activeDriverId,
+
+      const head = domEl('div', 'section-head');
+      head.appendChild(domEl('h2', '', t('activeRideTitle')));
+      head.appendChild(domEl('span', 'pill pill-ok', activeJob.assignedDriverName || t('confirmedBadge')));
+      els.activeJobCard.appendChild(head);
+
+      const destLine = domEl('div', '');
+      destLine.appendChild(domEl('strong', '', t('destinationLabel')));
+      destLine.appendChild(document.createTextNode(addr.cleanAddress || activeJob.customerText));
+      els.activeJobCard.appendChild(destLine);
+
+      if (maps.googleUrl || maps.yandexUrl) {
+        const navRow = domEl('div', 'nav-actions');
+        if (maps.googleUrl) {
+          navRow.appendChild(buildMapLinkButton(maps.googleUrl, t('googleMapBtn'), 'btn-map-google'));
+        }
+        if (maps.yandexUrl) {
+          navRow.appendChild(buildMapLinkButton(maps.yandexUrl, t('yandexRouteBtn'), 'btn-map-yandex'));
+        }
+        els.activeJobCard.appendChild(navRow);
+      }
+
+      const actions = domEl('div', 'offer-actions');
+      const btnBos = domEl('button', 'btn btn-primary', t('completeBosBtn'));
+      btnBos.id = 'btnCompleteBos';
+      btnBos.type = 'button';
+      btnBos.addEventListener('click', async () => {
+        await api('/api/jobs/' + encodeURIComponent(activeJob.id) + '/complete', 'POST', {
+          driverId: assignedId,
           nextStatus: 'BOS',
         });
         await refreshState();
-      };
-      document.getElementById('btnCompleteDurak').onclick = async () => {
-        await api(`/api/jobs/${encodeURIComponent(activeJob.id)}/complete`, 'POST', {
-          driverId: activeDriverId,
+      });
+
+      const btnDurak = domEl('button', 'btn btn-secondary', t('completeDurakBtn'));
+      btnDurak.id = 'btnCompleteDurak';
+      btnDurak.type = 'button';
+      btnDurak.addEventListener('click', async () => {
+        await api('/api/jobs/' + encodeURIComponent(activeJob.id) + '/complete', 'POST', {
+          driverId: assignedId,
           nextStatus: 'DURAKTAYIM',
         });
         await refreshState();
-      };
+      });
+
+      actions.appendChild(btnBos);
+      actions.appendChild(btnDurak);
+      els.activeJobCard.appendChild(actions);
+      els.activeJobCard.classList.remove('hidden');
     } else {
       els.activeJobCard.classList.add('hidden');
-      els.activeJobCard.innerHTML = '';
     }
   }
 
   function renderNavCard(parsed) {
+    state.lastNavParsed = parsed;
+    clearNode(els.liveNavCard);
     if (!parsed || !parsed.hasNavigableTarget) {
       els.liveNavCard.classList.add('hidden');
-      els.liveNavCard.innerHTML = '';
       return;
     }
+
     const maps = parsed.maps || {};
+    const head = domEl('div', 'section-head');
+    const titleText = parsed.coords
+      ? t('detectedAddrPrefix') + parsed.cleanAddress + ' (' + parsed.coords.lat + ', ' + parsed.coords.lng + ')'
+      : t('detectedAddrPrefix') + parsed.cleanAddress;
+    head.appendChild(domEl('strong', '', titleText));
+    head.appendChild(domEl('span', 'pill pill-info', parsed.confidence));
+
+    const navActions = domEl('div', 'nav-actions');
+    if (maps.googleUrl) {
+      navActions.appendChild(buildMapLinkButton(maps.googleUrl, t('googleStartBtn'), 'btn-map-google'));
+    }
+    if (maps.yandexUrl) {
+      navActions.appendChild(buildMapLinkButton(maps.yandexUrl, t('yandexStartBtn'), 'btn-map-yandex'));
+    }
+
+    els.liveNavCard.appendChild(head);
+    els.liveNavCard.appendChild(navActions);
     els.liveNavCard.classList.remove('hidden');
-    els.liveNavCard.innerHTML = `
-      <div class="section-head">
-        <strong>Algılanan Adres: ${safeHtml(parsed.cleanAddress)}</strong>
-        <span class="pill pill-info">${safeHtml(parsed.confidence)}</span>
-      </div>
-      <div class="nav-actions">
-        <a class="btn btn-map-google" href="${safeHtml(safeMapHref(maps.googleUrl))}" target="_blank" rel="noopener">Google Harita Başlat</a>
-        <a class="btn btn-map-yandex" href="${safeHtml(safeMapHref(maps.yandexUrl))}" target="_blank" rel="noopener">Yandex Yol Tarifi Başlat</a>
-      </div>
-    `;
   }
 
   function renderPttFeed() {
-    const log = state.data?.pttLog || [];
-    els.pttCountLabel.textContent = `${log.length} anons`;
+    const log = (state.data && state.data.pttLog) || [];
+    els.pttCountLabel.textContent = t('pttCountFmt', { count: log.length });
+    clearNode(els.pttFeed);
+
     if (log.length === 0) {
-      els.pttFeed.innerHTML = '<div class="muted">Henüz telsiz anonsu yok. Bas-konuş ile anons yap.</div>';
+      els.pttFeed.appendChild(domEl('div', 'muted', t('pttEmpty')));
       return;
     }
-    els.pttFeed.innerHTML = log
-      .slice(0, 12)
-      .map((item) => {
+
+    const items = log.slice(0, 12);
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const card = domEl('div', 'feed-item');
+
+      const top = domEl('div', 'feed-item-top');
+      top.appendChild(domEl('strong', '', item.driverPlate + ' • ' + item.driverName));
+      top.appendChild(domEl('small', 'muted', formatTime(item.createdAt)));
+      card.appendChild(top);
+
+      if (item.transcript) {
+        card.appendChild(domEl('div', '', item.transcript));
+      } else {
+        card.appendChild(domEl('div', 'muted', t('voiceOnlyTag')));
+      }
+
+      if (item.audioDataUrl && /^data:audio\//i.test(item.audioDataUrl)) {
+        const audio = domEl('audio', '');
+        audio.setAttribute('controls', '');
+        audio.setAttribute('preload', 'none');
+        audio.setAttribute('src', item.audioDataUrl);
+        card.appendChild(audio);
+      }
+
+      if (item.parsedAddress && item.parsedAddress.maps) {
         const nav = item.parsedAddress;
-        const navHtml = nav
-          ? `<div class="nav-actions">
-              <a class="btn btn-map-google" href="${safeHtml(safeMapHref(nav.maps?.googleUrl))}" target="_blank" rel="noopener">Google: ${safeHtml(nav.cleanAddress)}</a>
-              <a class="btn btn-map-yandex" href="${safeHtml(safeMapHref(nav.maps?.yandexUrl))}" target="_blank" rel="noopener">Yandex</a>
-            </div>`
-          : '';
-        const audioHtml = item.audioDataUrl
-          ? `<audio controls preload="none" src="${safeHtml(item.audioDataUrl)}"></audio>`
-          : '';
-        return `
-          <div class="feed-item">
-            <div class="feed-item-top">
-              <strong>${safeHtml(item.driverPlate)} • ${safeHtml(item.driverName)}</strong>
-              <small class="muted">${safeHtml(formatTime(item.createdAt))}</small>
-            </div>
-            ${item.transcript ? `<div>${safeHtml(item.transcript)}</div>` : '<div class="muted">[Sesli anons]</div>'}
-            ${audioHtml}
-            ${navHtml}
-          </div>
-        `;
-      })
-      .join('');
+        const navRow = domEl('div', 'nav-actions');
+        if (nav.maps.googleUrl) {
+          navRow.appendChild(
+            buildMapLinkButton(nav.maps.googleUrl, 'Google: ' + nav.cleanAddress, 'btn-map-google')
+          );
+        }
+        if (nav.maps.yandexUrl) {
+          navRow.appendChild(buildMapLinkButton(nav.maps.yandexUrl, 'Yandex', 'btn-map-yandex'));
+        }
+        card.appendChild(navRow);
+      }
+
+      els.pttFeed.appendChild(card);
+    }
   }
 
   function renderSosBanner() {
-    const active = (state.data?.sosAlerts || []).filter((a) => a.status === 'ACTIVE');
+    const active = ((state.data && state.data.sosAlerts) || []).filter((a) => a.status === 'ACTIVE');
+    clearNode(els.sosBanner);
+
     if (active.length === 0) {
       els.sosBanner.classList.add('hidden');
-      els.sosBanner.innerHTML = '';
       return;
     }
-    els.sosBanner.classList.remove('hidden');
-    els.sosBanner.innerHTML = active
-      .map((a) => {
-        const peers = (a.nearestPeers || [])
-          .map((p) => `${safeHtml(p.plate)} (${p.distanceKm} km)`)
-          .join(', ');
-        return `
-          <div class="feed-item-top">
-            <strong>🚨 AKTİF SESSİZ SOS — ${safeHtml(a.driverPlate)} (${safeHtml(a.driverName)})</strong>
-            <small>${safeHtml(formatTime(a.createdAt))}</small>
-          </div>
-          <div>Konum: <strong>${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}</strong> • Not: ${safeHtml(a.note)}</div>
-          <div class="muted">En Yakın Meslektaşlar: ${peers || '-'}</div>
-          <div class="nav-actions">
-            <a class="btn btn-map-google" href="${safeHtml(safeMapHref(a.maps?.googleUrl))}" target="_blank" rel="noopener">Konuma Git (Google)</a>
-            <a class="btn btn-map-yandex" href="${safeHtml(safeMapHref(a.maps?.yandexUrl))}" target="_blank" rel="noopener">Konuma Git (Yandex)</a>
-            <button class="btn btn-secondary" data-resolve-sos="${safeHtml(a.id)}" type="button">Müdahale Edildi / Kapat</button>
-          </div>
-        `;
-      })
-      .join('<hr style="border-color:rgba(239,68,68,0.35);width:100%">');
 
-    Array.from(els.sosBanner.querySelectorAll('[data-resolve-sos]')).forEach((btn) => {
-      btn.onclick = async () => {
-        await api(`/api/sos/${encodeURIComponent(btn.dataset.resolveSos)}/resolve`, 'POST', {
-          resolvedBy: 'Durak Dispeçeri',
+    els.sosBanner.classList.remove('hidden');
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      if (i > 0) {
+        els.sosBanner.appendChild(domEl('hr', 'sos-divider'));
+      }
+
+      const wrap = domEl('div', 'sos-alert-item');
+      const top = domEl('div', 'feed-item-top');
+      top.appendChild(
+        domEl('strong', '', t('sosBannerTitle') + a.driverPlate + ' (' + a.driverName + ')')
+      );
+      top.appendChild(domEl('small', '', formatTime(a.createdAt)));
+      wrap.appendChild(top);
+
+      const locLine = domEl('div', '');
+      locLine.appendChild(document.createTextNode(t('sosLocPrefix')));
+      locLine.appendChild(domEl('strong', '', a.lat.toFixed(5) + ', ' + a.lng.toFixed(5)));
+      locLine.appendChild(document.createTextNode(t('sosNotePrefix') + a.note));
+      wrap.appendChild(locLine);
+
+      const peersText = (a.nearestPeers || [])
+        .map((p) => p.plate + ' (' + p.distanceKm + ' km)')
+        .join(', ');
+      wrap.appendChild(domEl('div', 'muted', t('sosNearestPrefix') + (peersText || '-')));
+
+      const actions = domEl('div', 'nav-actions');
+      if (a.maps && a.maps.googleUrl) {
+        actions.appendChild(buildMapLinkButton(a.maps.googleUrl, t('sosGoGoogle'), 'btn-map-google'));
+      }
+      if (a.maps && a.maps.yandexUrl) {
+        actions.appendChild(buildMapLinkButton(a.maps.yandexUrl, t('sosGoYandex'), 'btn-map-yandex'));
+      }
+
+      const resolveBtn = domEl('button', 'btn btn-secondary', t('sosResolveBtn'));
+      resolveBtn.type = 'button';
+      resolveBtn.setAttribute('data-resolve-sos', a.id);
+      resolveBtn.addEventListener('click', async () => {
+        await api('/api/sos/' + encodeURIComponent(a.id) + '/resolve', 'POST', {
+          resolvedBy: t('sosResolvedBy'),
         });
         await refreshState();
-      };
-    });
+      });
+      actions.appendChild(resolveBtn);
+      wrap.appendChild(actions);
+
+      els.sosBanner.appendChild(wrap);
+    }
   }
 
   function renderDispatcherQueueAndJobs() {
-    const drivers = state.data?.drivers || [];
-    const fairQueue = state.data?.fairQueue || [];
+    const drivers = (state.data && state.data.drivers) || [];
+    const fairQueue = (state.data && state.data.fairQueue) || [];
     const counts = {
       DURAKTAYIM: drivers.filter((d) => d.status === 'DURAKTAYIM').length,
       BOS: drivers.filter((d) => d.status === 'BOS').length,
       DOLU: drivers.filter((d) => d.status === 'DOLU').length,
+      MOLA: drivers.filter((d) => d.status === 'MOLA').length,
     };
-    els.fleetSummaryLabel.textContent = `Durakta: ${counts.DURAKTAYIM} • Boş: ${counts.BOS} • Dolu: ${counts.DOLU}`;
 
-    const ordered = [
-      ...fairQueue,
-      ...drivers.filter((d) => d.status === 'DOLU'),
-    ];
-    els.driverQueueList.innerHTML = ordered
-      .map((d) => {
-        const rankIdx = fairQueue.findIndex((q) => q.id === d.id);
-        const rankLabel = rankIdx >= 0 ? `#${rankIdx + 1}` : 'Meşgul';
-        return `
-          <div class="queue-item">
-            <div class="queue-item-top">
-              <strong>${safeHtml(rankLabel)} • ${safeHtml(d.plate)} (${safeHtml(d.name)})</strong>
-              <span class="pill ${statusPillClass(d.status)}">${safeHtml(formatStatusLabel(d.status))}</span>
-            </div>
-            <div class="muted">Durağa mesafe: ${d.distanceKm} km • GPS: ${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}</div>
-          </div>
-        `;
-      })
-      .join('');
+    els.fleetSummaryLabel.textContent = t('fleetSummaryFmt', {
+      stand: counts.DURAKTAYIM,
+      bos: counts.BOS,
+      dolu: counts.DOLU,
+      mola: counts.MOLA,
+    });
 
-    const jobs = state.data?.jobs || [];
-    els.jobsCountLabel.textContent = `${jobs.length} iş`;
+    const nonQueued = drivers.filter((d) => d.status === 'DOLU' || d.status === 'MOLA');
+    const ordered = fairQueue.concat(nonQueued);
+
+    clearNode(els.driverQueueList);
+    for (let i = 0; i < ordered.length; i++) {
+      const d = ordered[i];
+      const rankIdx = fairQueue.findIndex((q) => q.id === d.id);
+      const rankLabel =
+        rankIdx >= 0
+          ? '#' + (rankIdx + 1)
+          : d.status === 'MOLA'
+            ? t('breakRank')
+            : t('busyRank');
+
+      const itemCls = d.id === state.activeDriverId ? 'queue-item queue-item-active' : 'queue-item';
+      const item = domEl('div', itemCls);
+      const top = domEl('div', 'queue-item-top');
+      top.appendChild(domEl('strong', '', rankLabel + ' • ' + d.plate + ' (' + d.name + ')'));
+      top.appendChild(domEl('span', 'pill ' + statusPillClass(d.status), formatStatusLabel(d.status)));
+      item.appendChild(top);
+
+      item.appendChild(
+        domEl(
+          'div',
+          'muted',
+          t('distToStandFmt', {
+            km: d.distanceKm,
+            lat: d.lat.toFixed(4),
+            lng: d.lng.toFixed(4),
+          })
+        )
+      );
+      els.driverQueueList.appendChild(item);
+    }
+
+    const jobs = (state.data && state.data.jobs) || [];
+    els.jobsCountLabel.textContent = t('jobsCountFmt', { count: jobs.length });
+    clearNode(els.jobsList);
+
     if (jobs.length === 0) {
-      els.jobsList.innerHTML = '<div class="muted">Henüz iş dağıtımı yapılmadı.</div>';
-    } else {
-      els.jobsList.innerHTML = jobs
-        .slice(0, 12)
-        .map((j) => {
-          const attempts = (j.attemptHistory || [])
-            .map((a) => `${safeHtml(a.driverPlate)}:${safeHtml(a.outcome)}`)
-            .join(' → ');
-          const pillCls =
-            j.status === 'ACCEPTED' || j.status === 'COMPLETED'
-              ? 'pill-ok'
-              : j.status === 'OFFERED'
-                ? 'pill-warn'
-                : 'pill-danger';
-          return `
-            <div class="feed-item">
-              <div class="feed-item-top">
-                <strong>${safeHtml(j.parsedAddress?.cleanAddress || j.customerText)}</strong>
-                <span class="pill ${pillCls}">${safeHtml(j.status)}</span>
-              </div>
-              <div class="muted">
-                ${j.offeredDriverName ? `Teklif: ${safeHtml(j.offeredDriverName)}` : ''}
-                ${j.assignedDriverName ? `Atanan: ${safeHtml(j.assignedDriverName)}` : ''}
-              </div>
-              <div class="muted">Akış: ${attempts || '-'}</div>
-            </div>
-          `;
-        })
-        .join('');
+      els.jobsList.appendChild(domEl('div', 'muted', t('jobsEmpty')));
+      return;
+    }
+
+    const slice = jobs.slice(0, 12);
+    for (let i = 0; i < slice.length; i++) {
+      const j = slice[i];
+      const pillCls =
+        j.status === 'ACCEPTED' || j.status === 'COMPLETED'
+          ? 'pill-ok'
+          : j.status === 'OFFERED'
+            ? 'pill-warn'
+            : 'pill-danger';
+
+      const card = domEl('div', 'feed-item');
+      const top = domEl('div', 'feed-item-top');
+      const cleanAddr = (j.parsedAddress && j.parsedAddress.cleanAddress) || j.customerText;
+      top.appendChild(domEl('strong', '', cleanAddr));
+      top.appendChild(domEl('span', 'pill ' + pillCls, j.status));
+      card.appendChild(top);
+
+      if (j.offeredDriverName || j.assignedDriverName) {
+        const whoText = j.offeredDriverName
+          ? t('jobOfferedPrefix') + j.offeredDriverName
+          : t('jobAssignedPrefix') + j.assignedDriverName;
+        card.appendChild(domEl('div', 'muted', whoText));
+      }
+
+      const attempts = (j.attemptHistory || [])
+        .map((a) => a.driverPlate + ':' + a.outcome)
+        .join(' → ');
+      card.appendChild(domEl('div', 'muted', t('jobFlowPrefix') + (attempts || '-')));
+      els.jobsList.appendChild(card);
     }
   }
 
-  function renderStationMap() {
-    const canvas = els.stationMapCanvas;
-    if (!canvas || !state.data) return;
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
+  function renderStationRadar() {
+    const svg = els.stationRadarSvg;
+    if (!svg || !state.data) return;
+
+    clearNode(svg);
+
+    const w = 680;
+    const h = 310;
+    const cx = w / 2;
+    const cy = h / 2;
     const station = state.data.station;
     const drivers = state.data.drivers || [];
-    const activeSos = new Set((state.data.sosAlerts || []).filter((s) => s.status === 'ACTIVE').map((s) => s.driverId));
+    const fairQueue = state.data.fairQueue || [];
+    const jobs = state.data.jobs || [];
+    const activeSosList = (state.data.sosAlerts || []).filter((s) => s.status === 'ACTIVE');
+    const activeSosIds = new Set(activeSosList.map((s) => s.driverId));
+    const offeredDriverIds = new Set(
+      jobs.filter((j) => j.status === 'OFFERED' && j.offeredDriverId).map((j) => j.offeredDriverId)
+    );
 
-    ctx.clearRect(0, 0, w, h);
-
-    // Subtle radar grid
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
-    ctx.lineWidth = 1;
-    for (let r = 45; r <= 180; r += 45) {
-      ctx.beginPath();
-      ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-      ctx.stroke();
+    const rankById = new Map();
+    for (let i = 0; i < fairQueue.length; i++) {
+      rankById.set(fairQueue[i].id, i + 1);
     }
 
-    const project = (lat, lng) => {
-      const dx = (lng - station.lng) * 5200;
-      const dy = (station.lat - lat) * 6800;
+    const standDrivers = drivers.filter((d) => d.status === 'DURAKTAYIM');
+    const standIndexById = new Map();
+    for (let i = 0; i < standDrivers.length; i++) {
+      standIndexById.set(standDrivers[i].id, i);
+    }
+
+    function project(lat, lng) {
+      const dx = (lng - station.lng) * 9600;
+      const dy = (station.lat - lat) * 11200;
       return {
-        x: Math.max(24, Math.min(w - 24, w / 2 + dx)),
-        y: Math.max(24, Math.min(h - 24, h / 2 + dy)),
+        x: Math.max(36, Math.min(w - 66, Math.round(cx + dx))),
+        y: Math.max(30, Math.min(h - 28, Math.round(cy + dy))),
       };
-    };
+    }
 
-    // Station marker
-    ctx.fillStyle = '#FACC15';
-    ctx.fillRect(w / 2 - 7, h / 2 - 7, 14, 14);
-    ctx.fillStyle = '#FACC15';
-    ctx.font = 'bold 11px system-ui';
-    ctx.fillText('DURAK', w / 2 + 10, h / 2 + 4);
+    function driverCoordsOnRadar(d) {
+      const base = project(d.lat, d.lng);
+      if (standIndexById.has(d.id) && Math.hypot(base.x - cx, base.y - cy) < 20) {
+        const idx = standIndexById.get(d.id);
+        const angle = -Math.PI / 2 + idx * 0.85;
+        return {
+          x: Math.round(cx + Math.cos(angle) * 32),
+          y: Math.round(cy + Math.sin(angle) * 28),
+        };
+      }
+      return base;
+    }
 
-    // Active offered/accepted pickup markers
-    (state.data.jobs || [])
+    // 1. Radar concentric rings & crosshairs
+    svg.appendChild(svgEl('line', { class: 'radar-grid-line', x1: 20, y1: cy, x2: w - 20, y2: cy }));
+    svg.appendChild(svgEl('line', { class: 'radar-grid-line', x1: cx, y1: 16, x2: cx, y2: h - 16 }));
+
+    const rings = [
+      { r: 52, label: '0.5 km' },
+      { r: 102, label: '1.0 km' },
+      { r: 146, label: '1.5 km' },
+    ];
+    for (let i = 0; i < rings.length; i++) {
+      svg.appendChild(svgEl('circle', { class: 'radar-grid-circle', cx, cy, r: rings[i].r }));
+      svg.appendChild(
+        svgEl('text', { class: 'radar-range-text', x: cx + 6, y: cy - rings[i].r + 12 }, rings[i].label)
+      );
+    }
+
+    const posByDriverId = new Map();
+    for (let i = 0; i < drivers.length; i++) {
+      posByDriverId.set(drivers[i].id, driverCoordsOnRadar(drivers[i]));
+    }
+
+    // 2. Active SOS alert beams to 3 nearest colleagues
+    for (let i = 0; i < activeSosList.length; i++) {
+      const sos = activeSosList[i];
+      const origin = posByDriverId.get(sos.driverId) || project(sos.lat, sos.lng);
+      const peers = sos.nearestPeers || [];
+      for (let p = 0; p < peers.length; p++) {
+        const target = posByDriverId.get(peers[p].id);
+        if (target) {
+          svg.appendChild(
+            svgEl('line', {
+              class: 'radar-sos-beam',
+              x1: origin.x,
+              y1: origin.y,
+              x2: target.x,
+              y2: target.y,
+            })
+          );
+        }
+      }
+    }
+
+    // 3. Active offered / accepted job pickup markers & beams
+    const visibleJobs = jobs
       .filter((j) => j.status === 'OFFERED' || j.status === 'ACCEPTED')
-      .slice(0, 4)
-      .forEach((j) => {
-        if (!j.pickupCoords) return;
-        const p = project(j.pickupCoords.lat, j.pickupCoords.lng);
-        ctx.strokeStyle = '#FACC15';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = '#FDE047';
-        ctx.font = '10px system-ui';
-        ctx.fillText('Müşteri', p.x + 11, p.y + 3);
+      .slice(0, 4);
+    for (let i = 0; i < visibleJobs.length; i++) {
+      const j = visibleJobs[i];
+      if (!j.pickupCoords) continue;
+      const p = project(j.pickupCoords.lat, j.pickupCoords.lng);
+      const targetDriverId = j.status === 'OFFERED' ? j.offeredDriverId : j.assignedDriverId;
+      const targetPos = targetDriverId ? posByDriverId.get(targetDriverId) : null;
+
+      if (targetPos) {
+        svg.appendChild(
+          svgEl('line', {
+            class: j.status === 'OFFERED' ? 'radar-dispatch-beam' : 'radar-route-beam',
+            x1: p.x,
+            y1: p.y,
+            x2: targetPos.x,
+            y2: targetPos.y,
+          })
+        );
+      }
+
+      svg.appendChild(svgEl('circle', { class: 'radar-pickup-ring', cx: p.x, cy: p.y, r: 9 }));
+      svg.appendChild(
+        svgEl('text', { class: 'radar-pickup-label', x: p.x + 12, y: p.y + 4 }, t('radarCustomerLabel'))
+      );
+    }
+
+    // 4. Center Taxi Stand Hub
+    svg.appendChild(svgEl('circle', { class: 'radar-station-halo', cx, cy, r: 16 }));
+    svg.appendChild(svgEl('rect', { class: 'radar-station-hub', x: cx - 7, y: cy - 7, width: 14, height: 14, rx: 3 }));
+    svg.appendChild(svgEl('text', { class: 'radar-station-label', x: cx - 18, y: cy + 24 }, t('radarStandLabel')));
+
+    // 5. Virtual Taxis with Queue Badges, Call Rings, and SOS Rings
+    for (let i = 0; i < drivers.length; i++) {
+      const d = drivers[i];
+      const pos = posByDriverId.get(d.id);
+      const isSos = activeSosIds.has(d.id);
+      const isOffered = offeredDriverIds.has(d.id);
+      const isSelected = d.id === state.activeDriverId;
+      const rank = rankById.get(d.id);
+
+      const g = svgEl('g', {
+        class: 'radar-taxi-group',
+        'data-driver-id': d.id,
       });
 
-    // Drivers
-    drivers.forEach((d) => {
-      const p = project(d.lat, d.lng);
-      const isSos = activeSos.has(d.id);
-      const color = isSos
-        ? '#EF4444'
+      if (isSos) {
+        g.appendChild(svgEl('circle', { class: 'radar-sos-ring-outer', cx: pos.x, cy: pos.y, r: 26 }));
+        g.appendChild(svgEl('circle', { class: 'radar-sos-ring', cx: pos.x, cy: pos.y, r: 18 }));
+      } else if (isOffered) {
+        g.appendChild(svgEl('circle', { class: 'radar-call-ring', cx: pos.x, cy: pos.y, r: 18 }));
+      }
+
+      if (isSelected) {
+        g.appendChild(svgEl('circle', { class: 'radar-taxi-selected', cx: pos.x, cy: pos.y, r: 13 }));
+      }
+
+      const statusCls = isSos
+        ? 'radar-taxi-sos'
         : d.status === 'DURAKTAYIM'
-          ? '#38BDF8'
+          ? 'radar-taxi-duraktayim'
           : d.status === 'BOS'
-            ? '#22C55E'
-            : '#F59E0B';
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, isSos ? 10 : 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#E2E8F0';
-      ctx.font = '11px system-ui';
-      ctx.fillText(d.plate.replace('34 TKS ', ''), p.x + 10, p.y + 4);
-    });
+            ? 'radar-taxi-bos'
+            : d.status === 'MOLA'
+              ? 'radar-taxi-mola'
+              : 'radar-taxi-dolu';
+
+      g.appendChild(svgEl('circle', { class: statusCls, cx: pos.x, cy: pos.y, r: isSos ? 10 : 8.5 }));
+
+      if (rank) {
+        g.appendChild(
+          svgEl('rect', {
+            class: 'radar-queue-badge',
+            x: pos.x - 11,
+            y: pos.y - 24,
+            width: 22,
+            height: 13,
+            rx: 6,
+          })
+        );
+        g.appendChild(svgEl('text', { class: 'radar-queue-text', x: pos.x, y: pos.y - 14.5 }, '#' + rank));
+      }
+
+      const shortPlate = d.plate.replace(/^34\s+TKS\s+/i, '');
+      g.appendChild(svgEl('text', { class: 'radar-taxi-label', x: pos.x + 12, y: pos.y + 4 }, shortPlate));
+
+      g.addEventListener('click', () => {
+        state.activeDriverId = d.id;
+        safeStorageSet('taksi_driver_id', state.activeDriverId);
+        renderAll();
+      });
+
+      svg.appendChild(g);
+    }
+  }
+
+  function updateDispatchPreviewText() {
+    const raw = els.customerTextInput ? els.customerTextInput.value : '';
+    const parsed = parseAddressInput(raw);
+    if (!parsed.hasNavigableTarget) {
+      els.dispatchPreview.textContent = t('dispatchPreviewIdle');
+    } else {
+      const coordsTxt = parsed.coords ? ' (' + parsed.coords.lat + ', ' + parsed.coords.lng + ')' : '';
+      els.dispatchPreview.textContent = t('dispatchPreviewDetected', {
+        addr: parsed.cleanAddress,
+        coords: coordsTxt,
+        conf: parsed.confidence,
+      });
+    }
   }
 
   function renderAll() {
     if (!state.data) return;
-    els.stationSubtitle.textContent = `${state.data.station.name} • Canlı Telsiz & Sıra`;
+    const suffix = state.isSimulator ? t('subtitleSuffixSim') : t('subtitleSuffixLive');
+    els.stationSubtitle.textContent = state.data.station.name + ' • ' + suffix;
+    updateToolbarButtons();
     renderDriverSelector();
     renderJobCards();
     renderPttFeed();
     renderSosBanner();
     renderDispatcherQueueAndJobs();
-    renderStationMap();
+    renderStationRadar();
   }
 
   async function refreshState() {
@@ -495,20 +1184,38 @@
     renderAll();
   }
 
+  function startServerlessSimulator() {
+    if (!state.simulator) {
+      state.simulator = new BrowserSimulator();
+      state.simulator.subscribe((ev) => {
+        if (ev && ev.type === 'job_offered') {
+          radioAudio.playOfferChime();
+        }
+        refreshState().catch(() => {});
+      });
+    }
+    state.isSimulator = true;
+    updateToolbarButtons();
+    return refreshState();
+  }
+
   function connectSse() {
     const es = new EventSource('/api/events');
-    es.onopen = () => {
-      els.connBadge.textContent = 'Canlı SSE';
+    es.addEventListener('open', () => {
+      els.connBadge.textContent = t('connSse');
       els.connBadge.className = 'pill pill-ok';
-    };
-    es.onerror = () => {
-      els.connBadge.textContent = 'Yeniden Bağlanıyor';
+    });
+    es.addEventListener('error', () => {
+      els.connBadge.textContent = t('connReconnecting');
       els.connBadge.className = 'pill pill-warn';
-    };
-    const onAny = () => {
+    });
+    const onAny = (ev) => {
+      if (ev && ev.type === 'job_offered') {
+        radioAudio.playOfferChime();
+      }
       refreshState().catch(() => {});
     };
-    [
+    const eventNames = [
       'snapshot',
       'driver_updated',
       'job_offered',
@@ -518,7 +1225,10 @@
       'ptt_message',
       'sos_triggered',
       'sos_resolved',
-    ].forEach((ev) => es.addEventListener(ev, onAny));
+    ];
+    for (let i = 0; i < eventNames.length; i++) {
+      es.addEventListener(eventNames[i], onAny);
+    }
   }
 
   async function startPttRecording() {
@@ -526,20 +1236,22 @@
     state.isRecording = true;
     state.liveTranscript = '';
     state.audioChunks = [];
+
+    radioAudio.playPttChirp();
+
     els.pttButton.classList.add('recording');
     els.pttButton.setAttribute('aria-pressed', 'true');
-    els.pttButtonLabel.textContent = 'KONUŞUYOR...';
-    els.pttTimerLabel.textContent = 'Bırakınca gönderilir';
+    els.pttButtonLabel.textContent = t('pttTalkingLabel');
+    els.pttTimerLabel.textContent = t('pttTalkingSub');
 
-    // Optional browser SpeechRecognition (tr-TR)
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (SpeechRec) {
       try {
         const rec = new SpeechRec();
-        rec.lang = 'tr-TR';
+        rec.lang = state.lang === 'en' ? 'en-US' : 'tr-TR';
         rec.interimResults = true;
         rec.continuous = true;
-        rec.onresult = (event) => {
+        rec.addEventListener('result', (event) => {
           let txt = '';
           for (let i = 0; i < event.results.length; i++) {
             txt += event.results[i][0].transcript + ' ';
@@ -547,20 +1259,20 @@
           state.liveTranscript = txt.trim();
           els.pttTextInput.value = state.liveTranscript;
           renderNavCard(parseAddressInput(state.liveTranscript));
-        };
-        rec.onerror = () => {};
+        });
+        rec.addEventListener('error', () => {});
         rec.start();
         state.recognition = rec;
       } catch (_) {}
     }
 
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    if (!state.isSimulator && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         const recorder = new MediaRecorder(stream);
-        recorder.ondataavailable = (e) => {
+        recorder.addEventListener('dataavailable', (e) => {
           if (e.data && e.data.size > 0) state.audioChunks.push(e.data);
-        };
+        });
         recorder.start();
         state.mediaRecorder = { recorder, stream };
       } catch (_) {
@@ -572,13 +1284,18 @@
   async function stopPttRecording() {
     if (!state.isRecording) return;
     state.isRecording = false;
+
+    radioAudio.playRogerBeep();
+
     els.pttButton.classList.remove('recording');
     els.pttButton.setAttribute('aria-pressed', 'false');
-    els.pttButtonLabel.textContent = 'BAS-KONUŞ';
-    els.pttTimerLabel.textContent = 'Ses + Otomatik Adres';
+    els.pttButtonLabel.textContent = t('pttIdleLabel');
+    els.pttTimerLabel.textContent = t('pttIdleSub');
 
     if (state.recognition) {
-      try { state.recognition.stop(); } catch (_) {}
+      try {
+        state.recognition.stop();
+      } catch (_) {}
       state.recognition = null;
     }
 
@@ -587,21 +1304,33 @@
       const { recorder, stream } = state.mediaRecorder;
       state.mediaRecorder = null;
       audioDataUrl = await new Promise((resolve) => {
-        recorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
-          if (state.audioChunks.length === 0) return resolve('');
+        recorder.addEventListener('stop', () => {
+          stream.getTracks().forEach((track) => track.stop());
+          if (state.audioChunks.length === 0) {
+            resolve('');
+            return;
+          }
           const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
           const reader = new FileReader();
-          reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-          reader.onerror = () => resolve('');
+          reader.addEventListener('loadend', () => {
+            resolve(typeof reader.result === 'string' ? reader.result : '');
+          });
+          reader.addEventListener('error', () => resolve(''));
           reader.readAsDataURL(blob);
-        };
-        try { recorder.stop(); } catch (_) { resolve(''); }
+        });
+        try {
+          recorder.stop();
+        } catch (_) {
+          resolve('');
+        }
       });
     }
 
     const transcript = (state.liveTranscript || els.pttTextInput.value).trim();
-    if (!transcript && !audioDataUrl) return;
+    if (!transcript && !audioDataUrl) {
+      els.pttHint.textContent = t('pttHintEmpty');
+      return;
+    }
 
     try {
       const res = await api('/api/ptt', 'POST', {
@@ -609,7 +1338,8 @@
         transcript,
         audioDataUrl,
       });
-      if (res.message?.parsedAddress) {
+      els.pttTextInput.value = '';
+      if (res.message && res.message.parsedAddress) {
         renderNavCard(res.message.parsedAddress);
       }
       await refreshState();
@@ -619,25 +1349,54 @@
   }
 
   function wireEvents() {
-    els.tabDriverBtn.onclick = () => switchMode('driver');
-    els.tabDispatcherBtn.onclick = () => switchMode('dispatcher');
+    if (els.tabCockpitBtn) {
+      els.tabCockpitBtn.addEventListener('click', () => switchMode('cockpit'));
+    }
+    els.tabDriverBtn.addEventListener('click', () => switchMode('driver'));
+    els.tabDispatcherBtn.addEventListener('click', () => switchMode('dispatcher'));
 
-    els.activeDriverSelect.onchange = () => {
+    els.langTrBtn.addEventListener('click', () => setLanguage('tr'));
+    els.langEnBtn.addEventListener('click', () => setLanguage('en'));
+
+    els.audioToggleBtn.addEventListener('click', () => {
+      const nowMuted = radioAudio.toggleMuted();
+      safeStorageSet('taksi_audio_muted', nowMuted ? '1' : '0');
+      updateToolbarButtons();
+      if (!nowMuted) {
+        radioAudio.playPttChirp();
+      }
+    });
+
+    els.autoSimBtn.addEventListener('click', () => {
+      if (!state.simulator) return;
+      state.simulator.toggleAutoSim();
+      updateToolbarButtons();
+      refreshState().catch(() => {});
+    });
+
+    els.simResetBtn.addEventListener('click', () => {
+      if (!state.simulator) return;
+      state.simulator.reset();
+      els.sosFeedback.textContent = '';
+      refreshState().catch(() => {});
+    });
+
+    els.activeDriverSelect.addEventListener('change', () => {
       state.activeDriverId = els.activeDriverSelect.value;
-      localStorage.setItem('taksi_driver_id', state.activeDriverId);
+      safeStorageSet('taksi_driver_id', state.activeDriverId);
       renderAll();
-    };
+    });
 
-    els.statusBtns.forEach((btn) => {
-      btn.onclick = async () => {
-        await api(`/api/drivers/${encodeURIComponent(state.activeDriverId)}/status`, 'POST', {
+    for (let i = 0; i < els.statusBtns.length; i++) {
+      const btn = els.statusBtns[i];
+      btn.addEventListener('click', async () => {
+        await api('/api/drivers/' + encodeURIComponent(state.activeDriverId) + '/status', 'POST', {
           status: btn.dataset.status,
         });
         await refreshState();
-      };
-    });
+      });
+    }
 
-    // Pointer + touch hold-to-talk
     els.pttButton.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       startPttRecording();
@@ -649,7 +1408,6 @@
       if (state.isRecording) stopPttRecording();
     });
 
-    // Bluetooth steering-wheel / hardware PTT key support
     window.addEventListener('keydown', (e) => {
       const tag = (e.target && e.target.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -669,64 +1427,72 @@
       }
     });
 
-    els.pttSendTextBtn.onclick = async () => {
+    for (let i = 0; i < els.pttPresetBtns.length; i++) {
+      const btn = els.pttPresetBtns[i];
+      btn.addEventListener('click', () => {
+        const text = btn.getAttribute('data-ptt-preset') || '';
+        els.pttTextInput.value = text;
+        const parsed = parseAddressInput(text);
+        renderNavCard(parsed);
+        radioAudio.playPttChirp();
+      });
+    }
+
+    els.pttSendTextBtn.addEventListener('click', async () => {
       const text = els.pttTextInput.value.trim();
       if (!text) return;
+      radioAudio.playRogerBeep();
       const parsed = parseAddressInput(text);
       renderNavCard(parsed);
       await api('/api/ptt', 'POST', { driverId: state.activeDriverId, transcript: text });
       els.pttTextInput.value = '';
       await refreshState();
-    };
+    });
 
     els.pttTextInput.addEventListener('input', () => {
       const parsed = parseAddressInput(els.pttTextInput.value);
       renderNavCard(parsed);
     });
 
-    els.sosTriggerBtn.onclick = async () => {
+    // Silent SOS: 100% silent (no Web Audio), alerts dispatcher + 3 nearest colleagues
+    els.sosTriggerBtn.addEventListener('click', async () => {
       const note = els.sosNoteInput.value.trim();
       const sendSos = async (lat, lng) => {
         await api('/api/sos', 'POST', {
           driverId: state.activeDriverId,
           lat,
           lng,
-          note: note || 'Sessiz SOS Acil Yardım',
+          note: note || t('sosDefaultNote'),
         });
         els.sosNoteInput.value = '';
-        els.sosFeedback.textContent = 'Sessiz SOS durağa ve en yakın meslektaşlara iletildi.';
+        els.sosFeedback.textContent = t('sosSentFeedback');
         await refreshState();
       };
 
-      if (navigator.geolocation) {
+      if (!state.isSimulator && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (pos) => sendSos(pos.coords.latitude, pos.coords.longitude).catch(() => {}),
           () => sendSos(undefined, undefined).catch(() => {}),
-          { timeout: 1500 }
+          { timeout: 1200 }
         );
       } else {
         await sendSos(undefined, undefined);
       }
-    };
+    });
 
     els.customerTextInput.addEventListener('input', () => {
-      const parsed = parseAddressInput(els.customerTextInput.value);
-      if (!parsed.hasNavigableTarget) {
-        els.dispatchPreview.textContent = 'Adres ayrıştırma önizlemesi burada görünür.';
-      } else {
-        const coordsTxt = parsed.coords ? ` (${parsed.coords.lat}, ${parsed.coords.lng})` : '';
-        els.dispatchPreview.textContent = `Algılanan: ${parsed.cleanAddress}${coordsTxt} • Güven: ${parsed.confidence}`;
-      }
+      updateDispatchPreviewText();
     });
 
-    els.presetBtns.forEach((btn) => {
-      btn.onclick = () => {
-        els.customerTextInput.value = btn.dataset.preset;
-        els.customerTextInput.dispatchEvent(new Event('input'));
-      };
-    });
+    for (let i = 0; i < els.presetBtns.length; i++) {
+      const btn = els.presetBtns[i];
+      btn.addEventListener('click', () => {
+        els.customerTextInput.value = btn.dataset.preset || '';
+        updateDispatchPreviewText();
+      });
+    }
 
-    els.dispatchForm.onsubmit = async (e) => {
+    els.dispatchForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const customerText = els.customerTextInput.value.trim();
       if (!customerText) return;
@@ -738,19 +1504,43 @@
       });
       els.customerTextInput.value = '';
       els.customerPhoneInput.value = '';
-      els.dispatchPreview.textContent = 'İş teklifi sıradaki şoföre iletildi (10 sn sayaç aktif).';
+      els.dispatchPreview.textContent = t('dispatchPreviewSent');
       await refreshState();
-    };
+    });
   }
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  function shouldBootServerless() {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('server') === '1') return false;
+    if (params.get('demo') === '1') return true;
+    if (window.location.protocol === 'file:') return true;
+    if (/\.github\.io$/i.test(window.location.hostname || '')) return true;
+    if (document.documentElement.getAttribute('data-runtime') === 'serverless') return true;
+    return false;
   }
 
+  applyStaticTranslations();
   switchMode(state.mode);
   wireEvents();
-  refreshState().then(connectSse).catch((err) => {
-    els.connBadge.textContent = err.message;
-    els.connBadge.className = 'pill pill-danger';
-  });
+
+  if (shouldBootServerless()) {
+    startServerlessSimulator().catch((err) => {
+      els.connBadge.textContent = err.message;
+      els.connBadge.className = 'pill pill-danger';
+    });
+  } else {
+    refreshState()
+      .then(() => {
+        if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+        connectSse();
+      })
+      .catch(() => {
+        startServerlessSimulator().catch((err) => {
+          els.connBadge.textContent = err.message;
+          els.connBadge.className = 'pill pill-danger';
+        });
+      });
+  }
 })();
