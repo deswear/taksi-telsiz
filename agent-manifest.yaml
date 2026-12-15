@@ -2,7 +2,7 @@ schema_version: 1
 repo_slug: "deswear/taksi-telsiz"
 wave: 1
 mode: "test_only"
-test_cmd: "node --test tests"
+test_cmd: "node --test tests/*.test.js"
 max_lint_diff_lines: 200
 
 allowed_paths:
