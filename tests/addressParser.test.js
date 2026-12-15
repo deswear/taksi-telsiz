@@ -51,3 +51,71 @@ test('parseAddressInput returns empty result for blank input', () => {
   assert.equal(res.sourceType, 'empty');
   assert.equal(res.maps.googleUrl, '');
 });
+
+test('parseAddressInput handles leading/trailing whitespace, newlines, and null/undefined', () => {
+  const nullRes = parseAddressInput(null);
+  assert.equal(nullRes.hasNavigableTarget, false);
+  assert.equal(nullRes.sourceType, 'empty');
+  assert.equal(nullRes.raw, '');
+
+  const undefRes = parseAddressInput(undefined);
+  assert.equal(undefRes.hasNavigableTarget, false);
+  assert.equal(undefRes.sourceType, 'empty');
+
+  const paddedRes = parseAddressInput('\n\t   Abi  Kadıköy Caferağa Mahallesi   Moda Caddesi No 42  yolcu bekliyor \n\n');
+  assert.equal(paddedRes.hasNavigableTarget, true);
+  assert.equal(paddedRes.confidence, 'high');
+  assert.ok(paddedRes.components.neighborhood.includes('Caferağa Mahallesi'));
+  assert.ok(paddedRes.components.street.includes('Moda Caddesi'));
+  assert.equal(paddedRes.components.buildingNo, '42');
+  assert.equal(paddedRes.raw, 'Abi  Kadıköy Caferağa Mahallesi   Moda Caddesi No 42  yolcu bekliyor');
+});
+
+test('parseAddressInput rejects malformed and out-of-range coordinates', () => {
+  const latRangeRes = parseAddressInput('91.0082, 28.9784');
+  assert.equal(latRangeRes.coords, null);
+  assert.notEqual(latRangeRes.sourceType, 'coordinates');
+
+  const lngRangeRes = parseAddressInput('41.0082, 181.9784');
+  assert.equal(lngRangeRes.coords, null);
+
+  const negLatRes = parseAddressInput('-91.0082, 28.9784');
+  assert.equal(negLatRes.coords, null);
+
+  const zeroCoordsRes = parseAddressInput('0.0000, 0.0000');
+  assert.equal(zeroCoordsRes.coords, null);
+
+  const badUrlRes = parseAddressInput('https://maps.google.com/?q=invalid,coords Taksim Meydanı');
+  assert.equal(badUrlRes.coords, null);
+  assert.equal(badUrlRes.sourceType, 'whatsapp_link');
+  assert.equal(badUrlRes.components.landmark, 'Taksim Meydanı');
+
+  const badYandexRes = parseAddressInput('https://yandex.com.tr/maps/?ll=999.0,999.0&z=16');
+  assert.equal(badYandexRes.coords, null);
+});
+
+test('parseAddressInput extracts various Turkish landmarks correctly', () => {
+  const landmarks = [
+    { input: 'Sabiha Gökçen Havalimanı dış hatlar', expected: 'Sabiha Gökçen Havalimanı' },
+    { input: 'Esenler Otogarı peron 12', expected: 'Esenler Otogarı' },
+    { input: 'Bostancı Tren İstasyonu önü', expected: 'Bostancı Tren İstasyonu' },
+    { input: 'Cevahir AVM ana giriş kapısı', expected: 'Cevahir AVM' },
+    { input: 'Kabataş İskelesi vapur durağı', expected: 'Kabataş İskelesi' },
+    { input: 'Boğaziçi Üniversitesi Kuzey Kampüsü', expected: 'Boğaziçi Üniversitesi' },
+    { input: 'Marmara Tıp Fakültesi poliklinikler', expected: 'Marmara Tıp Fakültesi' },
+    { input: 'Atatürk Kültür Merkezi önü', expected: 'Atatürk Kültür Merkezi' },
+    { input: 'Levent Metrosu çıkışı', expected: 'Levent Metrosu' },
+    { input: 'Zincirlikuyu Metrobüs durağı', expected: 'Zincirlikuyu Metrobüs' },
+    { input: 'Kızılay Meydanı otobüs durağı', expected: 'Kızılay Meydanı' },
+  ];
+
+  for (const item of landmarks) {
+    const res = parseAddressInput(item.input);
+    assert.equal(res.hasNavigableTarget, true, `Failed navigable target check for: ${item.input}`);
+    assert.equal(res.confidence, 'high', `Failed high confidence check for: ${item.input}`);
+    assert.ok(
+      res.components.landmark.includes(item.expected),
+      `Expected landmark "${item.expected}" in "${res.components.landmark}" for input "${item.input}"`
+    );
+  }
+});
