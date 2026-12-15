@@ -1,0 +1,25 @@
+schema_version: 1
+repo_slug: "deswear/taksi-telsiz"
+wave: 1
+mode: "test_only"
+test_cmd: "node --test tests/*.test.js"
+max_lint_diff_lines: 200
+
+allowed_paths:
+  - "tests/**"
+
+forbidden_paths:
+  - "AGENTS.md"
+  - "agent-manifest.yaml"
+  - "policy.yaml"
+  - ".github/**"
+  - "CODEOWNERS"
+  - "render.yaml"
+  - "Baslat-TaksiTelsiz.bat"
+  - "package.json"
+  - "package-lock.json"
+  - ".env*"
+
+module_ownership:
+  default: "single_writer_per_issue"
+  branch_pattern: "agent/issue-{issue_number}"
