@@ -1,0 +1,9 @@
+# Mandatory human review (@deswear) for governance, CI, runtime & deploy locks
+/AGENTS.md @deswear
+/agent-manifest.yaml @deswear
+/.github/ @deswear
+/render.yaml @deswear
+/Baslat-TaksiTelsiz.bat @deswear
+/package.json @deswear
+*.bat @deswear
+.env* @deswear
