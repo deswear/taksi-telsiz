@@ -198,8 +198,22 @@
     };
   }
 
+  function formatNavigationUrls(lat, lng) {
+    if (!isValidLatLng(lat, lng)) {
+      return null;
+    }
+    const rLat = roundCoord(lat);
+    const rLng = roundCoord(lng);
+    return {
+      google: `https://www.google.com/maps/search/?api=1&query=${rLat},${rLng}`,
+      yandex: `https://yandex.com.tr/maps/?pt=${rLng},${rLat}&z=16&l=map`,
+      apple: `https://maps.apple.com/?ll=${rLat},${rLng}`,
+    };
+  }
+
   return {
     parseAddressInput,
     isValidLatLng,
+    formatNavigationUrls,
   };
 }));
