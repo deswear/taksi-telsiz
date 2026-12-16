@@ -74,6 +74,22 @@
     return Math.round(n * 1e6) / 1e6;
   }
 
+  function formatNavigationUrls(lat, lng) {
+    if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return null;
+    }
+    const rLat = roundCoord(lat);
+    const rLng = roundCoord(lng);
+    if (!isValidLatLng(rLat, rLng)) {
+      return null;
+    }
+    return {
+      google: `https://www.google.com/maps/search/?api=1&query=${rLat},${rLng}`,
+      yandex: `https://yandex.com.tr/maps/?pt=${rLng},${rLat}&z=16&l=map`,
+      apple: `https://maps.apple.com/?ll=${rLat},${rLng}`,
+    };
+  }
+
   function stripUrlsAndFillers(text) {
     let cleaned = String(text || '')
       .replace(/https?:\/\/\S+/gi, ' ')
@@ -201,5 +217,6 @@
   return {
     parseAddressInput,
     isValidLatLng,
+    formatNavigationUrls,
   };
 }));
