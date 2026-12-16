@@ -210,6 +210,12 @@
             <h2 data-i18n="jobsQueueTitle">İş Dağıtım Kuyruğu</h2>
             <small id="jobsCountLabel">0 iş</small>
           </div>
+          <div id="jobsFilterBar" class="jobs-filter-bar" role="group" aria-label="İş filtreleri">
+            <button type="button" class="chip-btn active" data-job-filter="all" data-i18n="jobsFilterAll">Tümü</button>
+            <button type="button" class="chip-btn" data-job-filter="active" data-i18n="jobsFilterActive">Aktif</button>
+            <button type="button" class="chip-btn" data-job-filter="completed" data-i18n="jobsFilterCompleted">Tamamlanan</button>
+            <button type="button" class="chip-btn" data-job-filter="cancelled" data-i18n="jobsFilterCancelled">İptal</button>
+          </div>
           <div id="jobsList" class="feed-list"></div>
         </div>
 

@@ -188,6 +188,13 @@ function createServer(options = {}) {
         return sendJson(res, 200, { job });
       }
 
+      const jobCancelMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);
+      if (method === 'POST' && jobCancelMatch) {
+        const body = await readJsonBody(req);
+        const job = engine.cancelJob(jobCancelMatch[1], body.reason);
+        return sendJson(res, 200, { ok: true, job, snapshot: engine.getState() });
+      }
+
       if (method === 'POST' && pathname === '/api/ptt') {
         const body = await readJsonBody(req);
         const message = engine.postPtt(body);

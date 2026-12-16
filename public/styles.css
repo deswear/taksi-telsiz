@@ -597,6 +597,8 @@ textarea {
 }
 
 .btn-primary { background: var(--taxi); color: #090E17; }
+.btn-danger { background: #7F1D1D; color: #FEE2E2; border: 1px solid var(--red); }
+.btn-xs { padding: 5px 9px; font-size: 11px; }
 .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); white-space: nowrap; }
 .btn-sim {
   background: rgba(56, 189, 248, 0.14);
@@ -724,6 +726,10 @@ textarea {
   border-color: var(--cyan);
   color: #E0F2FE;
 }
+
+.jobs-filter-bar { display: flex; gap: 6px; margin: 8px 0 10px; flex-wrap: wrap; }
+.jobs-filter-bar .chip-btn.active { background: var(--taxi); color: #090E17; border-color: var(--taxi); }
+.cancelled-badge { text-decoration: line-through; }
 
 .nav-preview {
   background: var(--bg);

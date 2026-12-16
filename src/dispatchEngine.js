@@ -16,6 +16,10 @@
     MOLA: 'MOLA',
   });
 
+  const JOB_STATUSES = Object.freeze({
+    CANCELLED: 'CANCELLED',
+  });
+
   const DEFAULT_STATION = Object.freeze({
     name: 'Taksim Merkez Taksi Durağı',
     lat: 41.0369,
@@ -443,6 +447,43 @@
       return snap;
     }
 
+    cancelJob(jobId, reason = 'Dispeçer iptali') {
+      const job = this.jobs.get(jobId);
+      if (!job) {
+        const error = new Error('İş bulunamadı');
+        error.statusCode = 404;
+        throw error;
+      }
+      if (job.status === 'COMPLETED' || job.status === JOB_STATUSES.CANCELLED) {
+        const error = new Error('Bu iş artık iptal edilemez');
+        error.statusCode = 400;
+        throw error;
+      }
+
+      this._clearJobTimer(jobId);
+      const now = this.nowFn();
+      const assignedDriver = job.assignedDriverId ? this.drivers.get(job.assignedDriverId) : null;
+      job.status = JOB_STATUSES.CANCELLED;
+      job.cancelReason = String(reason || 'Dispeçer iptali').trim().slice(0, 240);
+      job.cancelledAt = new Date(now).toISOString();
+      job.offeredDriverId = null;
+      job.offerExpiresAt = null;
+      job.updatedAt = now;
+
+      if (assignedDriver && assignedDriver.activeJobId === jobId) {
+        assignedDriver.activeJobId = null;
+        assignedDriver.status = DRIVER_STATUSES.BOS;
+        assignedDriver.queueSeq = this._nextQueueSeq++;
+        assignedDriver.updatedAt = now;
+        this.emit('driver_updated', { ...assignedDriver });
+      }
+
+      const snap = this._snapshotJob(job);
+      this.emit('job_cancelled', snap);
+      this.emit('snapshot', this.getState());
+      return snap;
+    }
+
     postPtt(input = {}) {
       const driverId = String(input.driverId || '').trim();
       const driver = this.drivers.get(driverId);
@@ -578,6 +619,7 @@
   return {
     DispatchEngine,
     DRIVER_STATUSES,
+    JOB_STATUSES,
     DEFAULT_STATION,
     createDefaultDrivers,
     createSimulatorDrivers,
