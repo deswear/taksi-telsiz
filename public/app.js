@@ -518,6 +518,24 @@
     return a;
   }
 
+  function buildJobNavLinks(navUrls) {
+    if (!navUrls) return null;
+    const row = domEl('div', 'nav-links-row');
+    const providers = [['google', 'Google'], ['yandex', 'Yandex'], ['apple', 'Apple']];
+    for (let i = 0; i < providers.length; i++) {
+      const provider = providers[i];
+      const href = safeMapHref(navUrls[provider[0]]);
+      if (!/^https:\/\//i.test(href)) continue;
+      const link = domEl('a', 'nav-link-chip', provider[1]);
+      link.setAttribute('data-nav-provider', provider[0]);
+      link.setAttribute('href', href);
+      link.setAttribute('target', '_blank');
+      link.setAttribute('rel', 'noopener noreferrer');
+      row.appendChild(link);
+    }
+    return row.childNodes.length ? row : null;
+  }
+
   function renderDriverSelector() {
     const drivers = (state.data && state.data.drivers) || [];
     if (!drivers.some((d) => d.id === state.activeDriverId) && drivers.length > 0) {
@@ -712,6 +730,8 @@
         }
         els.activeJobCard.appendChild(navRow);
       }
+      const activeNavLinks = buildJobNavLinks(activeJob.navUrls);
+      if (activeNavLinks) els.activeJobCard.appendChild(activeNavLinks);
 
       const actions = domEl('div', 'offer-actions');
       const btnBos = domEl('button', 'btn btn-primary', t('completeBosBtn'));
@@ -983,6 +1003,8 @@
         .map((a) => a.driverPlate + ':' + a.outcome)
         .join(' → ');
       card.appendChild(domEl('div', 'muted', t('jobFlowPrefix') + (attempts || '-')));
+      const navLinks = buildJobNavLinks(j.navUrls);
+      if (navLinks) card.appendChild(navLinks);
       if (isActiveJob(j)) {
         const cancelBtn = domEl('button', 'btn btn-danger btn-xs', t('cancelJobBtn'));
         cancelBtn.type = 'button';
@@ -1232,13 +1254,17 @@
     els.statCompletedJobs.textContent = s.completedJobs;
     els.statCancelledJobs.textContent = s.cancelledJobs;
     els.statCompletionRate.textContent = s.completionRate + '%';
-    els.statActiveDrivers.textContent = s.driversTotal - (s.driversByStatus.DOLU || 0) - (s.driversByStatus.MOLA || 0);
+    els.statActiveDrivers.textContent = s.driversTotal - ((s.driversByStatus && s.driversByStatus.DOLU) || 0) - ((s.driversByStatus && s.driversByStatus.MOLA) || 0);
   }
 
   async function refreshState() {
     state.data = await api('/api/state');
-    const statsResponse = await api('/api/stats');
-    state.stats = statsResponse.stats;
+    try {
+      const statsResponse = await api('/api/stats');
+      state.stats = statsResponse.stats;
+    } catch (_) {
+      // A statistics outage must not prevent the main state from rendering.
+    }
     renderAll();
   }
 
