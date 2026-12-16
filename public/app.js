@@ -150,6 +150,11 @@
       jobsQueueTitle: 'İş Dağıtım Kuyruğu',
       jobsCountFmt: '{count} iş',
       jobsEmpty: 'Henüz iş dağıtımı yapılmadı.',
+      jobsFilterAll: 'Tümü',
+      jobsFilterActive: 'Aktif',
+      jobsFilterCompleted: 'Tamamlanan',
+      jobsFilterCancelled: 'İptal',
+      cancelJobBtn: 'İptal Et',
       fairQueueTitle: 'Adil Durak Sırası (FIFO) & Filo',
       fairQueueSub: 'DURAKTAYIM → BOŞ → DOLU/MOLADA',
       fleetSummaryFmt: 'Durakta: {stand} • Boş: {bos} • Dolu: {dolu} • Molada: {mola}',
@@ -262,6 +267,11 @@
       jobsQueueTitle: 'Dispatch Jobs Queue',
       jobsCountFmt: '{count} jobs',
       jobsEmpty: 'No calls dispatched yet.',
+      jobsFilterAll: 'All',
+      jobsFilterActive: 'Active',
+      jobsFilterCompleted: 'Completed',
+      jobsFilterCancelled: 'Cancelled',
+      cancelJobBtn: 'Cancel',
       fairQueueTitle: 'Fair Stand Queue (FIFO) & Fleet',
       fairQueueSub: 'AT STAND → AVAILABLE → OCCUPIED/BREAK',
       fleetSummaryFmt: 'At Stand: {stand} • Available: {bos} • Occupied: {dolu} • Break: {mola}',
@@ -306,6 +316,7 @@
     liveTranscript: '',
     countdownHandle: null,
     lastNavParsed: null,
+    jobsFilter: 'all',
   };
 
   if (state.mode !== 'cockpit' && state.mode !== 'driver' && state.mode !== 'dispatcher') {
@@ -368,6 +379,7 @@
     dispatchPreview: document.getElementById('dispatchPreview'),
     jobsCountLabel: document.getElementById('jobsCountLabel'),
     jobsList: document.getElementById('jobsList'),
+    jobsFilterBar: document.getElementById('jobsFilterBar'),
     driverQueueList: document.getElementById('driverQueueList'),
     presetBtns: Array.from(document.querySelectorAll('[data-preset]')),
   };
@@ -918,20 +930,29 @@
     }
 
     const jobs = (state.data && state.data.jobs) || [];
-    els.jobsCountLabel.textContent = t('jobsCountFmt', { count: jobs.length });
+    const isActiveJob = (job) => ['OFFERED', 'ACCEPTED', 'UNASSIGNED', 'OFFERING', 'ASSIGNED'].includes(job.status);
+    const filteredJobs = jobs.filter((job) =>
+      state.jobsFilter === 'all' ||
+      (state.jobsFilter === 'active' && isActiveJob(job)) ||
+      (state.jobsFilter === 'completed' && job.status === 'COMPLETED') ||
+      (state.jobsFilter === 'cancelled' && job.status === 'CANCELLED')
+    );
+    els.jobsCountLabel.textContent = t('jobsCountFmt', { count: filteredJobs.length });
     clearNode(els.jobsList);
 
-    if (jobs.length === 0) {
+    if (filteredJobs.length === 0) {
       els.jobsList.appendChild(domEl('div', 'muted', t('jobsEmpty')));
       return;
     }
 
-    const slice = jobs.slice(0, 12);
+    const slice = filteredJobs.slice(0, 12);
     for (let i = 0; i < slice.length; i++) {
       const j = slice[i];
       const pillCls =
         j.status === 'ACCEPTED' || j.status === 'COMPLETED'
           ? 'pill-ok'
+          : j.status === 'CANCELLED'
+            ? 'pill-danger cancelled-badge'
           : j.status === 'OFFERED'
             ? 'pill-warn'
             : 'pill-danger';
@@ -954,6 +975,22 @@
         .map((a) => a.driverPlate + ':' + a.outcome)
         .join(' → ');
       card.appendChild(domEl('div', 'muted', t('jobFlowPrefix') + (attempts || '-')));
+      if (isActiveJob(j)) {
+        const cancelBtn = domEl('button', 'btn btn-danger btn-xs', t('cancelJobBtn'));
+        cancelBtn.type = 'button';
+        cancelBtn.setAttribute('data-cancel-job', j.id);
+        cancelBtn.addEventListener('click', async () => {
+          cancelBtn.disabled = true;
+          try {
+            await api('/api/jobs/' + encodeURIComponent(j.id) + '/cancel', 'POST', {});
+            await refreshState();
+          } catch (err) {
+            cancelBtn.disabled = false;
+            cancelBtn.setAttribute('aria-label', err.message);
+          }
+        });
+        card.appendChild(cancelBtn);
+      }
       els.jobsList.appendChild(card);
     }
   }
@@ -1357,6 +1394,18 @@
 
     els.langTrBtn.addEventListener('click', () => setLanguage('tr'));
     els.langEnBtn.addEventListener('click', () => setLanguage('en'));
+
+    if (els.jobsFilterBar) {
+      els.jobsFilterBar.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-job-filter]');
+        if (!button) return;
+        state.jobsFilter = button.getAttribute('data-job-filter') || 'all';
+        els.jobsFilterBar.querySelectorAll('[data-job-filter]').forEach((chip) => {
+          chip.classList.toggle('active', chip === button);
+        });
+        renderDispatcherQueueAndJobs();
+      });
+    }
 
     els.audioToggleBtn.addEventListener('click', () => {
       const nowMuted = radioAudio.toggleMuted();

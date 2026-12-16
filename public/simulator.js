@@ -294,6 +294,11 @@
         return { job: this.engine.completeJob(completeMatch[1], payload.driverId, payload.nextStatus) };
       }
 
+      const cancelMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);
+      if (cleanMethod === 'POST' && cancelMatch) {
+        return { ok: true, job: this.engine.cancelJob(cancelMatch[1], payload.reason), snapshot: this.engine.getState() };
+      }
+
       if (cleanMethod === 'POST' && pathname === '/api/ptt') {
         return { message: this.engine.postPtt(payload) };
       }
