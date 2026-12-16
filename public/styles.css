@@ -647,6 +647,27 @@ textarea {
   flex-wrap: wrap;
 }
 
+.nav-links-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.nav-link-chip {
+  color: var(--cyan);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+  background: var(--bg-elev);
+}
+
+.nav-link-chip:hover {
+  border-color: var(--cyan);
+}
+
 .offer-card {
   border: 2px solid var(--taxi);
   background: linear-gradient(180deg, rgba(250, 204, 21, 0.14), rgba(18, 26, 41, 0.98));

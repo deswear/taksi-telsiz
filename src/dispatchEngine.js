@@ -7,7 +7,7 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (addressParser, nodeCrypto) {
   'use strict';
 
-  const { parseAddressInput, isValidLatLng } = addressParser;
+  const { parseAddressInput, isValidLatLng, formatNavigationUrls } = addressParser;
 
   const DRIVER_STATUSES = Object.freeze({
     DURAKTAYIM: 'DURAKTAYIM',
@@ -590,6 +590,9 @@
       const assignedDriver = job.assignedDriverId ? this.drivers.get(job.assignedDriverId) : null;
       return {
         ...job,
+        navUrls: job.parsedAddress && job.parsedAddress.coords
+          ? formatNavigationUrls(job.parsedAddress.coords.lat, job.parsedAddress.coords.lng)
+          : null,
         offeredDriverName: offeredDriver ? `${offeredDriver.plate} (${offeredDriver.name})` : null,
         assignedDriverName: assignedDriver ? `${assignedDriver.plate} (${assignedDriver.name})` : null,
         attemptHistory: job.attemptHistory.map((a) => ({ ...a })),
