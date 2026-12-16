@@ -110,6 +110,7 @@
           lng: Number.isFinite(d.lng) ? d.lng : this.station.lng,
           queueSeq: isUnavailable ? null : (seq || this._nextQueueSeq++),
           activeJobId: null,
+          completedTrips: Number.isFinite(d.completedTrips) ? Math.max(0, d.completedTrips) : 0,
           updatedAt: this.nowFn(),
         });
       }
@@ -433,6 +434,7 @@
       const now = this.nowFn();
       job.status = 'COMPLETED';
       job.updatedAt = now;
+      driver.completedTrips += 1;
 
       driver.activeJobId = null;
       const normalized = normalizeDriverStatus(nextStatus);
@@ -593,6 +595,23 @@
         attemptHistory: job.attemptHistory.map((a) => ({ ...a })),
         declinedDriverIds: [...job.declinedDriverIds],
         candidateDriverIds: [...job.candidateDriverIds],
+      };
+    }
+
+    getStats() {
+      const jobs = Array.from(this.jobs.values());
+      const completedJobs = jobs.filter((j) => j.status === 'COMPLETED').length;
+      const cancelledJobs = jobs.filter((j) => j.status === JOB_STATUSES.CANCELLED).length;
+      const denominator = completedJobs + cancelledJobs;
+      const driversByStatus = Object.fromEntries(Object.values(DRIVER_STATUSES).map((status) => [status, Array.from(this.drivers.values()).filter((d) => d.status === status).length]));
+      return {
+        totalJobs: jobs.length,
+        activeJobs: jobs.filter((j) => ['OFFERED', 'ACCEPTED', 'UNASSIGNED'].includes(j.status)).length,
+        completedJobs, cancelledJobs,
+        completionRate: denominator ? Math.round((completedJobs / denominator) * 100) : 0,
+        activeSos: this.sosAlerts.filter((a) => a.status === 'ACTIVE').length,
+        driversTotal: this.drivers.size, driversByStatus,
+        topDrivers: Array.from(this.drivers.values()).sort((a, b) => b.completedTrips - a.completedTrips || a.id.localeCompare(b.id)).slice(0, 3).map((d) => ({ id: d.id, plate: d.plate, name: d.name, completedTrips: d.completedTrips })),
       };
     }
 

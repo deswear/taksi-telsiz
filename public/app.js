@@ -317,6 +317,7 @@
     countdownHandle: null,
     lastNavParsed: null,
     jobsFilter: 'all',
+    stats: null,
   };
 
   if (state.mode !== 'cockpit' && state.mode !== 'driver' && state.mode !== 'dispatcher') {
@@ -324,6 +325,8 @@
   }
 
   function t(key, vars) {
+    const statsLabels = { statsTotal: state.lang === 'en' ? 'Total Jobs' : 'Toplam İş', statsCompleted: state.lang === 'en' ? 'Completed' : 'Tamamlanan', statsCancelled: state.lang === 'en' ? 'Cancelled' : 'İptal', statsRate: state.lang === 'en' ? 'Completion Rate' : 'Tamamlanma', statsDrivers: state.lang === 'en' ? 'Active Drivers' : 'Aktif Şoför' };
+    if (statsLabels[key]) return statsLabels[key];
     const dict = I18N[state.lang] || I18N.tr;
     let str = dict[key] !== undefined ? dict[key] : (I18N.tr[key] || key);
     if (vars) {
@@ -353,6 +356,11 @@
     sosBanner: document.getElementById('sosBanner'),
     stationRadarSvg: document.getElementById('stationRadarSvg'),
     fleetSummaryLabel: document.getElementById('fleetSummaryLabel'),
+    statTotalJobs: document.getElementById('statTotalJobs'),
+    statCompletedJobs: document.getElementById('statCompletedJobs'),
+    statCancelledJobs: document.getElementById('statCancelledJobs'),
+    statCompletionRate: document.getElementById('statCompletionRate'),
+    statActiveDrivers: document.getElementById('statActiveDrivers'),
     activeDriverSelect: document.getElementById('activeDriverSelect'),
     driverQueueBadge: document.getElementById('driverQueueBadge'),
     driverCoordsLabel: document.getElementById('driverCoordsLabel'),
@@ -1208,6 +1216,7 @@
     const suffix = state.isSimulator ? t('subtitleSuffixSim') : t('subtitleSuffixLive');
     els.stationSubtitle.textContent = state.data.station.name + ' • ' + suffix;
     updateToolbarButtons();
+    renderShiftStats();
     renderDriverSelector();
     renderJobCards();
     renderPttFeed();
@@ -1216,8 +1225,20 @@
     renderStationRadar();
   }
 
+  function renderShiftStats() {
+    const s = state.stats;
+    if (!s) return;
+    els.statTotalJobs.textContent = s.totalJobs;
+    els.statCompletedJobs.textContent = s.completedJobs;
+    els.statCancelledJobs.textContent = s.cancelledJobs;
+    els.statCompletionRate.textContent = s.completionRate + '%';
+    els.statActiveDrivers.textContent = s.driversTotal - (s.driversByStatus.DOLU || 0) - (s.driversByStatus.MOLA || 0);
+  }
+
   async function refreshState() {
     state.data = await api('/api/state');
+    const statsResponse = await api('/api/stats');
+    state.stats = statsResponse.stats;
     renderAll();
   }
 

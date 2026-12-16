@@ -253,6 +253,11 @@ button:focus-visible {
 .radar-card {
   border-color: rgba(56, 189, 248, 0.28);
 }
+.shift-stats-bar { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; margin:14px 0; }
+.stat-tile { padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.stat-tile span { color:var(--muted); font-size:.8rem; }
+.stat-tile strong { color:var(--accent); font-size:1.15rem; }
+@media (max-width:720px) { .shift-stats-bar { grid-template-columns:repeat(2,1fr); } }
 
 .radar-legend {
   display: flex;

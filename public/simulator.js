@@ -265,6 +265,10 @@
         return this.engine.getState();
       }
 
+      if (cleanMethod === 'GET' && pathname === '/api/stats') {
+        return { ok: true, stats: this.engine.getStats() };
+      }
+
       const driverStatusMatch = pathname.match(/^\/api\/drivers\/([^/]+)\/status$/);
       if (cleanMethod === 'POST' && driverStatusMatch) {
         return { driver: this.engine.setDriverStatus(driverStatusMatch[1], payload.status) };

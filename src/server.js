@@ -134,6 +134,10 @@ function createServer(options = {}) {
         return sendJson(res, 200, engine.getState());
       }
 
+      if (method === 'GET' && pathname === '/api/stats') {
+        return sendJson(res, 200, { ok: true, stats: engine.getStats() });
+      }
+
       if (method === 'GET' && pathname === '/api/events') {
         res.writeHead(200, {
           'Content-Type': 'text/event-stream; charset=utf-8',
