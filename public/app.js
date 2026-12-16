@@ -57,7 +57,7 @@
 
   function safeMapHref(url) {
     const raw = String(url || '').trim();
-    if (/^(https:\/\/|yandexnavi:\/\/)/i.test(raw)) return raw;
+    if (/^https:\/\//i.test(raw)) return raw;
     return '#';
   }
 
@@ -109,7 +109,6 @@
       detectedAddrPrefix: 'Algılanan Adres: ',
       googleStartBtn: 'Google Harita Başlat',
       yandexStartBtn: 'Yandex Yol Tarifi Başlat',
-      yandexNaviBtn: 'Yandex Navi',
       sosTitle: 'Tek Tık Sessiz SOS',
       sosDesc: 'Ses çıkarmadan canlı konumunu durağa ve en yakın 3 meslektaşına gönderir.',
       sosNotePlaceholder: 'Opsiyonel kısa not (örn: Acil durum)',
@@ -226,7 +225,6 @@
       detectedAddrPrefix: 'Detected Address: ',
       googleStartBtn: 'Open Google Maps',
       yandexStartBtn: 'Open Yandex Route',
-      yandexNaviBtn: 'Yandex Navi',
       sosTitle: '1-Tap Silent SOS',
       sosDesc: 'Silently transmits live GPS alert to the dispatcher and 3 nearest colleagues.',
       sosNotePlaceholder: 'Optional short note (e.g. Emergency assistance)',
