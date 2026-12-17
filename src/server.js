@@ -118,6 +118,7 @@ function createServer(options = {}) {
         return sendJson(res, 200, {
           ok: true,
           service: 'taksi-telsiz',
+          uiLocales: ['tr', 'en'],
           drivers: Array.isArray(snap.drivers) ? snap.drivers.length : 0,
           activeJobs: Array.isArray(snap.jobs)
             ? snap.jobs.filter((j) => j.status === 'OFFERED' || j.status === 'ACCEPTED').length
@@ -127,7 +128,7 @@ function createServer(options = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/health') {
-        return sendJson(res, 200, { ok: true, serverTime: Date.now() });
+        return sendJson(res, 200, { ok: true, serverTime: Date.now(), uiLocales: ['tr', 'en'] });
       }
 
       if (method === 'GET' && pathname === '/api/state') {

@@ -254,6 +254,7 @@
         return {
           ok: true,
           mode: 'serverless-simulator',
+          uiLocales: ['tr', 'en'],
           serverTime: snap.serverTime,
           drivers: snap.drivers.length,
           activeJobs: snap.jobs.filter((j) => j.status === 'OFFERED' || j.status === 'ACCEPTED').length,
