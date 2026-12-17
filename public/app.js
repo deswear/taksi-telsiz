@@ -63,6 +63,19 @@
 
   const I18N = {
     tr: {
+      pageTitle: 'TaksiTelsiz — Akıllı Taksi Telsizi & Durak Yönetimi',
+      brandName: 'TaksiTelsiz',
+      stationSubtitle: 'Taksim Merkez Taksi Durağı • Canlı Bağlantı',
+      languageLabel: 'Dil / Language',
+      modeLabel: 'Ekran Modu',
+      mapLegendLabel: 'Harita Göstergeleri',
+      radarAriaLabel: 'Canlı Durak Taksi Radarı',
+      shiftStatsLabel: 'Vardiya istatistikleri',
+      driverFlowLabel: 'Şoför Akışı',
+      driverStatusLabel: 'Şoför Durumu',
+      radioPresetsLabel: 'Hazır Telsiz Anons Şablonları',
+      dispatcherFlowLabel: 'Dispeçer Akışı',
+      jobFiltersLabel: 'İş filtreleri',
       brandBadge: 'TAKSİ',
       subtitleSuffixSim: 'Canlı Durak & Telsiz Simülatörü',
       subtitleSuffixLive: 'Canlı Telsiz & Sıra',
@@ -180,6 +193,19 @@
       jobFlowPrefix: 'Akış: ',
     },
     en: {
+      pageTitle: 'TaksiTelsiz — Smart Taxi Radio & Stand Management',
+      brandName: 'TaksiTelsiz',
+      stationSubtitle: 'Taksim Central Taxi Stand • Live Connection',
+      languageLabel: 'Language / Dil',
+      modeLabel: 'Screen Mode',
+      mapLegendLabel: 'Map legend',
+      radarAriaLabel: 'Live taxi stand radar',
+      shiftStatsLabel: 'Shift statistics',
+      driverFlowLabel: 'Driver workflow',
+      driverStatusLabel: 'Driver status',
+      radioPresetsLabel: 'Radio announcement presets',
+      dispatcherFlowLabel: 'Dispatcher workflow',
+      jobFiltersLabel: 'Job filters',
       brandBadge: 'TAXI',
       subtitleSuffixSim: 'Live Stand & Radio Web Simulator',
       subtitleSuffixLive: 'Live Radio & Fair Queue',
@@ -436,6 +462,7 @@
 
   function applyStaticTranslations() {
     document.documentElement.lang = state.lang;
+    document.title = t('pageTitle');
     els.langTrBtn.classList.toggle('active', state.lang === 'tr');
     els.langEnBtn.classList.toggle('active', state.lang === 'en');
 
@@ -451,6 +478,13 @@
       const node = phNodes[i];
       const key = node.getAttribute('data-i18n-placeholder');
       if (key) node.setAttribute('placeholder', t(key));
+    }
+
+    const ariaNodes = document.querySelectorAll('[data-i18n-aria-label]');
+    for (let i = 0; i < ariaNodes.length; i++) {
+      const node = ariaNodes[i];
+      const key = node.getAttribute('data-i18n-aria-label');
+      if (key) node.setAttribute('aria-label', t(key));
     }
 
     updateToolbarButtons();
