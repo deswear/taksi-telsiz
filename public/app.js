@@ -82,11 +82,11 @@
       connSim: 'Sunucusuz Canlı Simülatör',
       connSse: 'Canlı SSE',
       connReconnecting: 'Yeniden Bağlanıyor',
-      autoSimOff: '🤖 Oto-Sürücü Simülasyonu',
-      autoSimOn: '🤖 Oto-Sürücü: AÇIK',
-      simReset: '↺ Sıfırla',
-      audioOn: '🔊 Telsiz Sesi',
-      audioOff: '🔇 Sessiz',
+      autoSimOff: 'Oto-Sürücü Simülasyonu',
+      autoSimOn: 'Oto-Sürücü: AÇIK',
+      simReset: 'Sıfırla',
+      audioOn: 'Telsiz Sesi',
+      audioOff: 'Sessiz',
       tabCockpit: 'Canlı Kokpit',
       tabDriver: 'Şoför Ekranı',
       tabDispatcher: 'Durak Dispeçer',
@@ -114,9 +114,9 @@
       pttIdleSub: 'Telsiz Mandal + Otomatik Adres',
       pttTalkingLabel: 'KONUŞUYOR...',
       pttTalkingSub: 'Bırakınca Roger Beep ile gönderilir',
-      pttPresetModa: '🎙️ Moda İskelesi Anons',
-      pttPresetWhatsapp: '📍 WhatsApp/Google Konum',
-      pttPresetYandex: '🧭 Yandex ll= Link',
+      pttPresetModa: 'Moda İskelesi Anons',
+      pttPresetWhatsapp: 'WhatsApp/Google Konum',
+      pttPresetYandex: 'Yandex ll= Link',
       pttPlaceholder: 'Sesli anons veya adres söyle/yaz (örn: Kadıköy Moda İskelesi önü acil taksi)',
       pttBroadcastBtn: 'Anons Et',
       detectedAddrPrefix: 'Algılanan Adres: ',
@@ -129,7 +129,7 @@
       sosSendBtn: 'SESSİZ SOS GÖNDER',
       sosDefaultNote: 'Sessiz SOS Acil Yardım',
       sosSentFeedback: 'Sessiz SOS durağa ve en yakın 3 meslektaşa iletildi.',
-      sosBannerTitle: '🚨 AKTİF SESSİZ SOS — ',
+      sosBannerTitle: 'AKTİF SESSİZ SOS — ',
       sosLocPrefix: 'Konum: ',
       sosNotePrefix: ' • Not: ',
       sosNearestPrefix: 'En Yakın 3 Meslektaş: ',
@@ -212,11 +212,11 @@
       connSim: 'Serverless Live Simulator',
       connSse: 'Live SSE',
       connReconnecting: 'Reconnecting...',
-      autoSimOff: '🤖 Auto-Driver Simulation',
-      autoSimOn: '🤖 Auto-Driver: ON',
-      simReset: '↺ Reset',
-      audioOn: '🔊 Radio Audio',
-      audioOff: '🔇 Muted',
+      autoSimOff: 'Auto-Driver Simulation',
+      autoSimOn: 'Auto-Driver: ON',
+      simReset: 'Reset',
+      audioOn: 'Radio Audio',
+      audioOff: 'Muted',
       tabCockpit: 'Live Cockpit',
       tabDriver: 'Driver View',
       tabDispatcher: 'Dispatcher',
@@ -244,9 +244,9 @@
       pttIdleSub: 'Radio Chirp + Auto Address',
       pttTalkingLabel: 'TRANSMITTING...',
       pttTalkingSub: 'Release to send with Roger Beep',
-      pttPresetModa: '🎙️ Moda Pier Call',
-      pttPresetWhatsapp: '📍 WhatsApp/Google Pin',
-      pttPresetYandex: '🧭 Yandex ll= Link',
+      pttPresetModa: 'Moda Pier Call',
+      pttPresetWhatsapp: 'WhatsApp/Google Pin',
+      pttPresetYandex: 'Yandex ll= Link',
       pttPlaceholder: 'Speak or type radio address (e.g. Kadıköy Moda İskelesi önü acil taksi)',
       pttBroadcastBtn: 'Broadcast',
       detectedAddrPrefix: 'Detected Address: ',
@@ -259,7 +259,7 @@
       sosSendBtn: 'SEND SILENT SOS',
       sosDefaultNote: 'Silent SOS Emergency Alert',
       sosSentFeedback: 'Silent SOS delivered to station and 3 nearest colleagues.',
-      sosBannerTitle: '🚨 ACTIVE SILENT SOS — ',
+      sosBannerTitle: 'ACTIVE SILENT SOS — ',
       sosLocPrefix: 'Location: ',
       sosNotePrefix: ' • Note: ',
       sosNearestPrefix: '3 Nearest Colleagues: ',
@@ -349,6 +349,20 @@
   if (state.mode !== 'cockpit' && state.mode !== 'driver' && state.mode !== 'dispatcher') {
     state.mode = 'cockpit';
   }
+
+  (function initPreferredLang() {
+    try {
+      const q = new URLSearchParams(window.location.search).get('lang');
+      if (q && (q.toLowerCase() === 'en' || q.toLowerCase() === 'tr')) {
+        state.lang = q.toLowerCase();
+        return;
+      }
+      const saved = safeStorageGet('taksi_lang', '');
+      if (!saved && typeof navigator !== 'undefined' && navigator.language && !navigator.language.toLowerCase().startsWith('tr')) {
+        state.lang = 'en';
+      }
+    } catch (_) {}
+  })();
 
   function t(key, vars) {
     const statsLabels = { statsTotal: state.lang === 'en' ? 'Total Jobs' : 'Toplam İş', statsCompleted: state.lang === 'en' ? 'Completed' : 'Tamamlanan', statsCancelled: state.lang === 'en' ? 'Cancelled' : 'İptal', statsRate: state.lang === 'en' ? 'Completion Rate' : 'Tamamlanma', statsDrivers: state.lang === 'en' ? 'Active Drivers' : 'Aktif Şoför' };
@@ -1101,12 +1115,13 @@
 
     function driverCoordsOnRadar(d) {
       const base = project(d.lat, d.lng);
-      if (standIndexById.has(d.id) && Math.hypot(base.x - cx, base.y - cy) < 20) {
+      if (standIndexById.has(d.id) && Math.hypot(base.x - cx, base.y - cy) < 28) {
         const idx = standIndexById.get(d.id);
-        const angle = -Math.PI / 2 + idx * 0.85;
+        const total = Math.max(1, standDrivers.length);
+        const angle = -Math.PI * 0.78 + (idx * (Math.PI * 1.45)) / Math.max(1, total - 1);
         return {
-          x: Math.round(cx + Math.cos(angle) * 32),
-          y: Math.round(cy + Math.sin(angle) * 28),
+          x: Math.round(cx + Math.cos(angle) * 44),
+          y: Math.round(cy + Math.sin(angle) * 38),
         };
       }
       return base;
@@ -1124,7 +1139,7 @@
     for (let i = 0; i < rings.length; i++) {
       svg.appendChild(svgEl('circle', { class: 'radar-grid-circle', cx, cy, r: rings[i].r }));
       svg.appendChild(
-        svgEl('text', { class: 'radar-range-text', x: cx + 6, y: cy - rings[i].r + 12 }, rings[i].label)
+        svgEl('text', { class: 'radar-range-text', x: cx + rings[i].r + 5, y: cy - 5, 'text-anchor': 'start' }, rings[i].label)
       );
     }
 
