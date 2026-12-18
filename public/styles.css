@@ -1,21 +1,21 @@
 :root {
   --font-display: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --bg: #070A10;
-  --bg-elev: #0D121D;
-  --card: #111826;
-  --card-2: #172133;
-  --border: #24324A;
-  --border-strong: #354A6D;
-  --text: #F1F5F9;
-  --muted: #94A3B8;
-  --taxi: #F59E0B;
-  --taxi-bright: #FBBF24;
-  --cyan: #38BDF8;
-  --green: #10B981;
-  --amber: #F59E0B;
-  --purple: #A78BFA;
-  --red: #EF4444;
-  --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.36);
+  --bg: #F5F2EA;
+  --bg-elev: #EFECE2;
+  --card: transparent;
+  --card-2: #EFECE2;
+  --border: #D6CFC2;
+  --border-strong: #151514;
+  --text: #151514;
+  --muted: #5A574F;
+  --taxi: #C83E2B;
+  --taxi-bright: #A83020;
+  --cyan: #1E3A5F;
+  --green: #1B5E4B;
+  --amber: #B45309;
+  --purple: #5B4B8A;
+  --red: #C83E2B;
+  --shadow-card: none;
 }
 
 * {
@@ -825,3 +825,70 @@ audio {
   width: 100%;
   height: 32px;
 }
+
+
+/* === Swiss Transit-Map Warm-Cream Flat Editorial Layer === */
+body {
+  background: #F5F2EA !important;
+  color: #151514 !important;
+}
+.topbar {
+  background: #F5F2EA !important;
+  border: none !important;
+  border-bottom: 1px solid #151514 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.card, .radar-card {
+  background: transparent !important;
+  border: none !important;
+  border-top: 1px solid #D6CFC2 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.stat-tile, .nav-card, .nav-preview, .flow-strip {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #D6CFC2 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.radar-stage {
+  background: #F5F2EA !important;
+  border: 1px solid #D6CFC2 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.radar-stage svg {
+  background: #F5F2EA !important;
+}
+.radar-stage svg text {
+  fill: #151514 !important;
+}
+.mode-tabs {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #151514 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.pill, .btn, .status-btn, .tab-btn, .lang-btn, .chip-btn, .nav-link-chip, .flow-num, input, select, textarea {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+input, select, textarea {
+  background: #FAF8F2 !important;
+  color: #151514 !important;
+  border: 1px solid #C8C1B2 !important;
+}
+.tab-btn.active, .lang-btn.active {
+  background: #151514 !important;
+  color: #F5F2EA !important;
+  border-color: #151514 !important;
+}
+.brand-badge {
+  background: #C83E2B !important;
+  color: #F5F2EA !important;
+  border-radius: 0 !important;
+}
+

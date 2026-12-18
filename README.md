@@ -1,5 +1,7 @@
 # TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Canlı Durak Simülatörü
 
+![TaksiTelsiz — Dispatch & PTT Radar (Swiss Transit Map)](docs/swiss-hero.png)
+
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
 - **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
