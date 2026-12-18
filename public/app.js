@@ -1284,11 +1284,11 @@
   function renderShiftStats() {
     const s = state.stats;
     if (!s) return;
-    els.statTotalJobs.textContent = s.totalJobs;
-    els.statCompletedJobs.textContent = s.completedJobs;
-    els.statCancelledJobs.textContent = s.cancelledJobs;
-    els.statCompletionRate.textContent = s.completionRate + '%';
-    els.statActiveDrivers.textContent = s.driversTotal - ((s.driversByStatus && s.driversByStatus.DOLU) || 0) - ((s.driversByStatus && s.driversByStatus.MOLA) || 0);
+    if (els.statTotalJobs) els.statTotalJobs.textContent = s.totalJobs;
+    if (els.statCompletedJobs) els.statCompletedJobs.textContent = s.completedJobs;
+    if (els.statCancelledJobs) els.statCancelledJobs.textContent = s.cancelledJobs;
+    if (els.statCompletionRate) els.statCompletionRate.textContent = s.completionRate + '%';
+    if (els.statActiveDrivers) els.statActiveDrivers.textContent = s.driversTotal - ((s.driversByStatus && s.driversByStatus.DOLU) || 0) - ((s.driversByStatus && s.driversByStatus.MOLA) || 0);
   }
 
   async function refreshState() {

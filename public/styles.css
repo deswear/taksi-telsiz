@@ -892,3 +892,81 @@ input, select, textarea {
   border-radius: 0 !important;
 }
 
+
+
+/* === Swiss Transit-Map Contrast & Radar Polish (v2) === */
+h1, h2 {
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif !important;
+  color: #151514 !important;
+}
+.pill-info {
+  background: #E9EDF2 !important;
+  color: #1E3A5F !important;
+  border: 1px solid #1E3A5F !important;
+}
+.pill-danger {
+  background: #F7E8E8 !important;
+  color: #991B1B !important;
+  border: 1px solid #991B1B !important;
+}
+.btn-sim {
+  background: #EFECE2 !important;
+  color: #151514 !important;
+  border: 1px solid #151514 !important;
+}
+.btn-sim.active {
+  background: #C83E2B !important;
+  color: #F5F2EA !important;
+  border-color: #C83E2B !important;
+}
+.btn, .status-btn, .chip-btn, .nav-link-chip {
+  background: #EFECE2 !important;
+  color: #151514 !important;
+  border: 1px solid #C8C1B2 !important;
+}
+.btn:hover, .status-btn:hover, .chip-btn:hover {
+  border-color: #151514 !important;
+  background: #E5E0D3 !important;
+}
+.status-btn.active {
+  background: #151514 !important;
+  color: #F5F2EA !important;
+  border-color: #151514 !important;
+}
+.flow-num {
+  background: #151514 !important;
+  color: #F5F2EA !important;
+  border: none !important;
+}
+.radar-grid-circle {
+  stroke: #B8B0A0 !important;
+  fill: none !important;
+}
+.radar-grid-line {
+  stroke: #D6CFC2 !important;
+}
+.radar-range-text,
+.radar-station-label {
+  fill: #5A574F !important;
+}
+.radar-station-hub {
+  fill: #151514 !important;
+  stroke: #F5F2EA !important;
+}
+.radar-station-halo {
+  fill: none !important;
+  stroke: #C83E2B !important;
+}
+.radar-taxi-label {
+  fill: #151514 !important;
+  font-weight: 700 !important;
+}
+.radar-queue-badge {
+  fill: #151514 !important;
+  stroke: #F5F2EA !important;
+}
+.radar-stage svg text.radar-queue-text {
+  fill: #F5F2EA !important;
+  font-weight: 700 !important;
+}
+
