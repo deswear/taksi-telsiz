@@ -826,10 +826,13 @@ audio {
   height: 32px;
 }
 
-
 /* === Swiss Transit-Map Warm-Cream Flat Editorial Layer === */
 body {
   background: #F5F2EA !important;
+  color: #151514 !important;
+}
+h1, h2 {
+  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif !important;
   color: #151514 !important;
 }
 .topbar {
@@ -845,6 +848,8 @@ body {
   border-top: 1px solid #D6CFC2 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 .stat-tile, .nav-card, .nav-preview, .flow-strip {
   background: transparent !important;
@@ -852,121 +857,121 @@ body {
   border-bottom: 1px solid #D6CFC2 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
+
+/* Floating borderless transit radar directly on #F5F2EA */
 .radar-stage {
-  background: #F5F2EA !important;
-  border: 1px solid #D6CFC2 !important;
+  background: transparent !important;
+  border: none !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  padding: 0 !important;
 }
-.radar-stage svg {
-  background: #F5F2EA !important;
-}
-.radar-stage svg text {
-  fill: #151514 !important;
-}
+.radar-stage svg { background: transparent !important; }
+.radar-stage svg text { fill: #151514 !important; }
+.radar-stage svg text.radar-queue-text { fill: #F5F2EA !important; font-weight: 700 !important; }
+.radar-grid-circle { stroke: #B8B0A0 !important; fill: none !important; }
+.radar-grid-line { stroke: #D6CFC2 !important; }
+.radar-range-text, .radar-station-label { fill: #5A574F !important; }
+.radar-station-hub { fill: #151514 !important; stroke: #F5F2EA !important; }
+.radar-station-halo { fill: none !important; stroke: #C83E2B !important; }
+.radar-taxi-label { fill: #151514 !important; font-weight: 700 !important; }
+.radar-queue-badge { fill: #151514 !important; stroke: #F5F2EA !important; }
+
+/* Flush underline tabs */
 .mode-tabs {
   background: transparent !important;
   border: none !important;
-  border-bottom: 1px solid #151514 !important;
+  border-bottom: 1px solid #D6CFC2 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.pill, .btn, .status-btn, .tab-btn, .lang-btn, .chip-btn, .nav-link-chip, .flow-num, input, select, textarea {
-  border-radius: 0 !important;
+.lang-switch {
+  background: transparent !important;
+  border: none !important;
   box-shadow: none !important;
 }
-input, select, textarea {
-  background: #FAF8F2 !important;
+
+/* Zero 4-sided pills / chips / secondary buttons */
+.pill, .pill-info, .pill-danger, .btn, .btn-sim, .status-btn, .tab-btn, .lang-btn, .chip-btn, .nav-link-chip {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #B8B0A0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   color: #151514 !important;
-  border: 1px solid #C8C1B2 !important;
+  padding: 5px 2px !important;
+}
+.pill, .pill-info {
+  border-bottom: none !important;
+  color: #1E3A5F !important;
+  font-weight: 700 !important;
+  font-size: 11px !important;
+  letter-spacing: 0.04em;
+}
+.pill-danger {
+  border-bottom: none !important;
+  color: #991B1B !important;
+  font-weight: 700 !important;
+}
+.btn:hover, .btn-sim:hover, .status-btn:hover, .chip-btn:hover, .nav-link-chip:hover {
+  color: #C83E2B !important;
+  border-bottom-color: #C83E2B !important;
 }
 .tab-btn.active, .lang-btn.active {
-  background: #151514 !important;
+  background: transparent !important;
+  color: #151514 !important;
+  border-bottom: 2px solid #151514 !important;
+  font-weight: 700 !important;
+}
+.status-btn.active {
+  background: transparent !important;
+  color: #C83E2B !important;
+  border-bottom: 2px solid #C83E2B !important;
+  font-weight: 700 !important;
+}
+.btn-sim.active {
+  background: #C83E2B !important;
   color: #F5F2EA !important;
-  border-color: #151514 !important;
+  border: none !important;
+  padding: 6px 12px !important;
 }
 .brand-badge {
   background: #C83E2B !important;
   color: #F5F2EA !important;
   border-radius: 0 !important;
 }
-
-
-
-/* === Swiss Transit-Map Contrast & Radar Polish (v2) === */
-h1, h2 {
-  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif !important;
-  color: #151514 !important;
-}
-.pill-info {
-  background: #E9EDF2 !important;
-  color: #1E3A5F !important;
-  border: 1px solid #1E3A5F !important;
-}
-.pill-danger {
-  background: #F7E8E8 !important;
-  color: #991B1B !important;
-  border: 1px solid #991B1B !important;
-}
-.btn-sim {
-  background: #EFECE2 !important;
-  color: #151514 !important;
-  border: 1px solid #151514 !important;
-}
-.btn-sim.active {
-  background: #C83E2B !important;
-  color: #F5F2EA !important;
-  border-color: #C83E2B !important;
-}
-.btn, .status-btn, .chip-btn, .nav-link-chip {
-  background: #EFECE2 !important;
-  color: #151514 !important;
-  border: 1px solid #C8C1B2 !important;
-}
-.btn:hover, .status-btn:hover, .chip-btn:hover {
-  border-color: #151514 !important;
-  background: #E5E0D3 !important;
-}
-.status-btn.active {
-  background: #151514 !important;
-  color: #F5F2EA !important;
-  border-color: #151514 !important;
-}
 .flow-num {
-  background: #151514 !important;
-  color: #F5F2EA !important;
+  background: transparent !important;
+  color: #C83E2B !important;
   border: none !important;
-}
-.radar-grid-circle {
-  stroke: #B8B0A0 !important;
-  fill: none !important;
-}
-.radar-grid-line {
-  stroke: #D6CFC2 !important;
-}
-.radar-range-text,
-.radar-station-label {
-  fill: #5A574F !important;
-}
-.radar-station-hub {
-  fill: #151514 !important;
-  stroke: #F5F2EA !important;
-}
-.radar-station-halo {
-  fill: none !important;
-  stroke: #C83E2B !important;
-}
-.radar-taxi-label {
-  fill: #151514 !important;
-  font-weight: 700 !important;
-}
-.radar-queue-badge {
-  fill: #151514 !important;
-  stroke: #F5F2EA !important;
-}
-.radar-stage svg text.radar-queue-text {
-  fill: #F5F2EA !important;
+  font-family: ui-monospace, Consolas, monospace !important;
   font-weight: 700 !important;
 }
 
+/* Bottom-hairline ledger inputs */
+input, select {
+  background: transparent !important;
+  color: #151514 !important;
+  border: none !important;
+  border-bottom: 1px solid #B8B0A0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 8px 0 6px !important;
+}
+textarea {
+  background: transparent !important;
+  color: #151514 !important;
+  border: none !important;
+  border-top: 1px solid #D6CFC2 !important;
+  border-bottom: 1px solid #B8B0A0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  padding: 8px 0 !important;
+}
+input:focus, select:focus, textarea:focus {
+  border-bottom: 2px solid #C83E2B !important;
+  outline: none !important;
+}
