@@ -1,20 +1,20 @@
 :root {
   --font-display: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --bg: #F5F2EA;
-  --bg-elev: #EFECE2;
+  --bg: #141619;
+  --bg-elev: #1B1E24;
   --card: transparent;
-  --card-2: #EFECE2;
-  --border: #D6CFC2;
-  --border-strong: #151514;
-  --text: #151514;
-  --muted: #5A574F;
-  --taxi: #C83E2B;
-  --taxi-bright: #A83020;
-  --cyan: #1E3A5F;
-  --green: #1B5E4B;
-  --amber: #B45309;
-  --purple: #5B4B8A;
-  --red: #C83E2B;
+  --card-2: #1B1E24;
+  --border: #2C313A;
+  --border-strong: #F5B700;
+  --text: #F4F5F7;
+  --muted: #9AA3B0;
+  --taxi: #F5B700;
+  --taxi-bright: #FFCB2B;
+  --cyan: #58B4E8;
+  --green: #22C55E;
+  --amber: #F5B700;
+  --purple: #A78BFA;
+  --red: #E53935;
   --shadow-card: none;
 }
 
@@ -827,41 +827,47 @@ audio {
 }
 
 /* === Swiss Transit-Map Warm-Cream Flat Editorial Layer === */
+/* Identity: Istanbul Night-Shift PTT & GPS Dispatch Cockpit (Matte Asphalt + Taxi Signal Yellow) */
 body {
-  background: #F5F2EA !important;
-  color: #151514 !important;
+  background: #141619 !important;
+  color: #F4F5F7 !important;
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif !important;
 }
-h1, h2 {
-  font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif !important;
-  color: #151514 !important;
+h1, h2, h3 {
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif !important;
+  color: #F4F5F7 !important;
+  letter-spacing: -0.02em;
 }
+small, .muted, .subtext { color: #9AA3B0 !important; }
 .topbar {
-  background: #F5F2EA !important;
+  background: #141619 !important;
   border: none !important;
-  border-bottom: 1px solid #151514 !important;
+  border-bottom: 1px solid #2C313A !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
 .card, .radar-card {
   background: transparent !important;
   border: none !important;
-  border-top: 1px solid #D6CFC2 !important;
+  border-top: 1px solid #2C313A !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+  color: #F4F5F7 !important;
 }
 .stat-tile, .nav-card, .nav-preview, .flow-strip {
   background: transparent !important;
   border: none !important;
-  border-bottom: 1px solid #D6CFC2 !important;
+  border-bottom: 1px solid #2C313A !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   padding-left: 0 !important;
   padding-right: 0 !important;
+  color: #F4F5F7 !important;
 }
 
-/* Floating borderless transit radar directly on #F5F2EA */
+/* Floating borderless night-shift transit radar on #141619 */
 .radar-stage {
   background: transparent !important;
   border: none !important;
@@ -870,21 +876,21 @@ h1, h2 {
   padding: 0 !important;
 }
 .radar-stage svg { background: transparent !important; }
-.radar-stage svg text { fill: #151514 !important; }
-.radar-stage svg text.radar-queue-text { fill: #F5F2EA !important; font-weight: 700 !important; }
-.radar-grid-circle { stroke: #B8B0A0 !important; fill: none !important; }
-.radar-grid-line { stroke: #D6CFC2 !important; }
-.radar-range-text, .radar-station-label { fill: #5A574F !important; }
-.radar-station-hub { fill: #151514 !important; stroke: #F5F2EA !important; }
-.radar-station-halo { fill: none !important; stroke: #C83E2B !important; }
-.radar-taxi-label { fill: #151514 !important; font-weight: 700 !important; }
-.radar-queue-badge { fill: #151514 !important; stroke: #F5F2EA !important; }
+.radar-stage svg text { fill: #F4F5F7 !important; }
+.radar-stage svg text.radar-queue-text { fill: #141619 !important; font-weight: 800 !important; }
+.radar-grid-circle { stroke: #3D4451 !important; fill: none !important; }
+.radar-grid-line { stroke: #2C313A !important; }
+.radar-range-text, .radar-station-label { fill: #9AA3B0 !important; }
+.radar-station-hub { fill: #F5B700 !important; stroke: #141619 !important; }
+.radar-station-halo { fill: none !important; stroke: #E53935 !important; }
+.radar-taxi-label { fill: #F4F5F7 !important; font-weight: 700 !important; }
+.radar-queue-badge { fill: #F5B700 !important; stroke: #141619 !important; }
 
-/* Flush underline tabs */
+/* Flush underline tabs & switcher */
 .mode-tabs {
   background: transparent !important;
   border: none !important;
-  border-bottom: 1px solid #D6CFC2 !important;
+  border-bottom: 1px solid #2C313A !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }
@@ -898,80 +904,85 @@ h1, h2 {
 .pill, .pill-info, .pill-danger, .btn, .btn-sim, .status-btn, .tab-btn, .lang-btn, .chip-btn, .nav-link-chip {
   background: transparent !important;
   border: none !important;
-  border-bottom: 1px solid #B8B0A0 !important;
+  border-bottom: 1px solid #3D4451 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  color: #151514 !important;
+  color: #F4F5F7 !important;
   padding: 5px 2px !important;
 }
 .pill, .pill-info {
   border-bottom: none !important;
-  color: #1E3A5F !important;
+  color: #F5B700 !important;
+  font-family: ui-monospace, Consolas, monospace !important;
   font-weight: 700 !important;
   font-size: 11px !important;
   letter-spacing: 0.04em;
 }
 .pill-danger {
   border-bottom: none !important;
-  color: #991B1B !important;
+  color: #E53935 !important;
   font-weight: 700 !important;
 }
 .btn:hover, .btn-sim:hover, .status-btn:hover, .chip-btn:hover, .nav-link-chip:hover {
-  color: #C83E2B !important;
-  border-bottom-color: #C83E2B !important;
+  color: #F5B700 !important;
+  border-bottom-color: #F5B700 !important;
 }
 .tab-btn.active, .lang-btn.active {
   background: transparent !important;
-  color: #151514 !important;
-  border-bottom: 2px solid #151514 !important;
+  color: #F5B700 !important;
+  border-bottom: 2px solid #F5B700 !important;
   font-weight: 700 !important;
 }
 .status-btn.active {
   background: transparent !important;
-  color: #C83E2B !important;
-  border-bottom: 2px solid #C83E2B !important;
+  color: #F5B700 !important;
+  border-bottom: 2px solid #F5B700 !important;
   font-weight: 700 !important;
 }
 .btn-sim.active {
-  background: #C83E2B !important;
-  color: #F5F2EA !important;
+  background: #F5B700 !important;
+  color: #141619 !important;
   border: none !important;
   padding: 6px 12px !important;
+  font-weight: 800 !important;
 }
 .brand-badge {
-  background: #C83E2B !important;
-  color: #F5F2EA !important;
+  background: #F5B700 !important;
+  color: #141619 !important;
   border-radius: 0 !important;
+  font-weight: 900 !important;
 }
 .flow-num {
   background: transparent !important;
-  color: #C83E2B !important;
+  color: #F5B700 !important;
   border: none !important;
   font-family: ui-monospace, Consolas, monospace !important;
   font-weight: 700 !important;
 }
 
-/* Bottom-hairline ledger inputs */
+/* Bottom-hairline asphalt cockpit inputs */
+label { color: #9AA3B0 !important; }
 input, select {
   background: transparent !important;
-  color: #151514 !important;
+  color: #F4F5F7 !important;
   border: none !important;
-  border-bottom: 1px solid #B8B0A0 !important;
+  border-bottom: 1px solid #3D4451 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   padding: 8px 0 6px !important;
 }
+select option { background: #1B1E24; color: #F4F5F7; }
 textarea {
   background: transparent !important;
-  color: #151514 !important;
+  color: #F4F5F7 !important;
   border: none !important;
-  border-top: 1px solid #D6CFC2 !important;
-  border-bottom: 1px solid #B8B0A0 !important;
+  border-top: 1px solid #2C313A !important;
+  border-bottom: 1px solid #3D4451 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
   padding: 8px 0 !important;
 }
 input:focus, select:focus, textarea:focus {
-  border-bottom: 2px solid #C83E2B !important;
+  border-bottom: 2px solid #F5B700 !important;
   outline: none !important;
 }
