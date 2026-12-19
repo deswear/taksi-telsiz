@@ -1117,11 +1117,11 @@
       const base = project(d.lat, d.lng);
       if (standIndexById.has(d.id) && Math.hypot(base.x - cx, base.y - cy) < 28) {
         const idx = standIndexById.get(d.id);
-        const total = Math.max(1, standDrivers.length);
-        const angle = -Math.PI * 0.78 + (idx * (Math.PI * 1.45)) / Math.max(1, total - 1);
+        const standAngles = [-2.35, -0.82, 2.55, -1.57, 3.14, 0.72];
+        const angle = standAngles[idx % standAngles.length];
         return {
-          x: Math.round(cx + Math.cos(angle) * 44),
-          y: Math.round(cy + Math.sin(angle) * 38),
+          x: Math.round(cx + Math.cos(angle) * 46),
+          y: Math.round(cy + Math.sin(angle) * 40),
         };
       }
       return base;
