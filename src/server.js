@@ -3,6 +3,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
 const {
@@ -148,6 +149,7 @@ function createServer(options = {}) {
   const voiceLogs = [];
   const confirmationLogs = [];
   const sessionStore = createSessionStore();
+  const simulateSessionStore = createSessionStore();
   const twilioAuthToken =
     options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '');
   const voiceOptions = options.voiceOptions || {};
@@ -199,7 +201,12 @@ function createServer(options = {}) {
             : 0,
           activeSos: Number(snap.activeSosCount || 0),
           voiceBridge: true,
-          geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+          engineMode: (voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY)
+            ? 'gemini'
+            : 'deterministic-rules',
+          geminiConfigured: Boolean(
+            voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY
+          ),
           twilioOutboundConfigured: Boolean(
             process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
           ),
@@ -324,18 +331,22 @@ function createServer(options = {}) {
 
       if (method === 'POST' && pathname === '/api/voice/simulate') {
         const body = await readJsonBody(req);
+        const rawCallSid = typeof body.callSid === 'string' ? body.callSid.trim() : '';
+        const callSid = /^[A-Za-z0-9_-]{3,48}$/.test(rawCallSid)
+          ? rawCallSid
+          : `SIM-${crypto.randomBytes(6).toString('hex')}`;
         const result = await handleVoiceUtterance({
           engine,
           utterance: body.utterance || '',
           callerPhone: body.callerPhone || '',
-          callSid: body.callSid || '',
+          callSid,
           languageHint: body.language || '',
           options: voiceOptions,
           voiceLogs,
-          sessionStore,
+          sessionStore: simulateSessionStore,
           confirmationLogs,
         });
-        return sendJson(res, 200, result);
+        return sendJson(res, 200, { ...result, sessionCallSid: result.callSid || callSid });
       }
 
       if (method === 'GET' && pathname === '/api/voice/logs') {

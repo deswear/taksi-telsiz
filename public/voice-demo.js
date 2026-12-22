@@ -1,10 +1,144 @@
 (function () {
   'use strict';
 
+  const I18N = {
+    en: {
+      title: 'TaksiTelsiz — Voice AI Dispatch',
+      navDispatch: 'Driver & Dispatcher',
+      navVoice: 'Voice AI Console',
+      toggleWs: 'Live WebSocket (/ws/conversation-relay)',
+      toggleTts: 'Speak Reply',
+      secScenarios: '1. Judge Test Scenarios',
+      presetEn: 'EN Pickup',
+      presetTr: 'TR Taxi Call',
+      presetMulti: 'Multi-Turn Flow',
+      presetStatus: 'Live Status Check',
+      presetStatusSample: 'Follow-up on same session: "Where is my taxi?"',
+      presetSos: 'Emergency SOS',
+      secInput: '2. Caller Utterance, Mic & DTMF',
+      btnNewSession: 'New session',
+      labelPhone: 'Caller Phone (E.164)',
+      labelUtterance: 'Spoken Utterance',
+      btnSend: 'Send Call',
+      btnMic: 'Mic',
+      btnDtmf9: 'DTMF 9 (SOS)',
+      btnBargeIn: 'Barge-in',
+      stepCall: 'Call received',
+      stepIntent: 'Intent',
+      stepVehicle: 'Vehicle',
+      stepConfirm: 'Confirmation',
+      summaryPayload: 'Technical Payload (JSON)',
+      secOutbound: '3. Live Outbound Judge Call',
+      btnCallMe: 'Call My Phone',
+      tabRadar: 'Radar',
+      tabFeed: 'Live Feed',
+      tabTrace: 'Trace',
+      legStand: 'At stand',
+      legFree: 'Available',
+      legBusy: 'Occupied / Break',
+      legMatched: 'Matched',
+      legSos: 'SOS',
+      feedEmpty: 'No events yet. Trigger a scenario on the left.',
+      wsLogTitle: 'WebSocket Frame Log',
+      ready: 'Ready',
+      processing: 'Processing...',
+      httpMode: 'HTTP simulate mode',
+      wsConnecting: 'WS connecting...',
+      wsOpen: 'WS open (/ws/conversation-relay)',
+      wsClosed: 'WS closed',
+      wsError: 'WS connection error',
+      sseOpen: 'Live stream connected',
+      sseLost: 'Reconnecting...',
+      micUnsupported: 'Mic unavailable',
+      micListening: 'Listening...',
+      speakNow: 'Speak now...',
+      sessionAuto: 'Session: auto',
+      outboundDisabled: 'Live phone calling activates once Twilio credentials are set on Cloud Run. Above simulator runs the identical ConversationRelay engine.',
+      outboundReady: 'Twilio outbound ready (rate limit: 3 calls / 10 min).',
+      engineRules: 'Simulation mode · Rule engine active · Same ConversationRelay pipeline',
+      engineGemini: 'Live Gemini extraction active · Same ConversationRelay pipeline',
+      confirmPreview: 'Confirmation Preview',
+      utterancePlaceholder: 'e.g. Please send a taxi to Galata Tower entrance',
+    },
+    tr: {
+      title: 'TaksiTelsiz — Sesli AI Sevk Hattı',
+      navDispatch: 'Şoför & Dispeçer',
+      navVoice: 'Sesli AI Konsol',
+      toggleWs: 'Gerçek WebSocket (/ws/conversation-relay)',
+      toggleTts: 'Yanıtı Sesli Oku',
+      secScenarios: '1. Jüri Test Senaryoları',
+      presetEn: 'EN Çağrı',
+      presetTr: 'TR Taksi Çağrısı',
+      presetMulti: 'Çok Turlu Akış',
+      presetStatus: 'Canlı Durum Sorgusu',
+      presetStatusSample: 'Aynı oturumla: "Taksime ne oldu?"',
+      presetSos: 'Acil SOS',
+      secInput: '2. Çağrı Metni, Mikrofon & DTMF',
+      btnNewSession: 'Yeni oturum',
+      labelPhone: 'Arayan Numara (E.164)',
+      labelUtterance: 'Konuşma Metni',
+      btnSend: 'Çağrıyı Gönder',
+      btnMic: 'Mikrofon',
+      btnDtmf9: 'DTMF 9 (SOS)',
+      btnBargeIn: 'Barge-in',
+      stepCall: 'Çağrı alındı',
+      stepIntent: 'Niyet',
+      stepVehicle: 'Araç',
+      stepConfirm: 'Onay',
+      summaryPayload: 'Teknik Veri (JSON)',
+      secOutbound: '3. Canlı Jüri Arama Testi',
+      btnCallMe: 'Beni Ara',
+      tabRadar: 'Radar',
+      tabFeed: 'Canlı Akış',
+      tabTrace: 'İz',
+      legStand: 'Durakta',
+      legFree: 'Boş',
+      legBusy: 'Dolu / Mola',
+      legMatched: 'Atanan',
+      legSos: 'SOS',
+      feedEmpty: 'Henüz olay yok. Soldan bir senaryo çalıştırın.',
+      wsLogTitle: 'WebSocket Çerçeve Günlüğü',
+      ready: 'Hazır',
+      processing: 'İşleniyor...',
+      httpMode: 'HTTP simülasyon modu',
+      wsConnecting: 'WS bağlanıyor...',
+      wsOpen: 'WS açık (/ws/conversation-relay)',
+      wsClosed: 'WS kapandı',
+      wsError: 'WS bağlantı hatası',
+      sseOpen: 'Canlı akış açık',
+      sseLost: 'Yeniden bağlanılıyor...',
+      micUnsupported: 'Mikrofon yok',
+      micListening: 'Dinleniyor...',
+      speakNow: 'Konuşun...',
+      sessionAuto: 'Oturum: otomatik',
+      outboundDisabled: 'Canlı arama, Twilio kimlik bilgileri Cloud Run üzerinde tanımlandığında açılır. Yukarıdaki simülatör aynı ConversationRelay motorunu çalıştırır.',
+      outboundReady: 'Twilio dış arama hazır (limit: 10 dk\'da 3 çağrı).',
+      engineRules: 'Simülasyon modu · Kural motoru aktif · Aynı ConversationRelay hattı',
+      engineGemini: 'Gemini çıkarıcı aktif · Aynı ConversationRelay hattı',
+      confirmPreview: 'Onay Önizlemesi',
+      utterancePlaceholder: 'Örn: Taksim İstiklal Caddesi No 42 önünden taksi lazım',
+    },
+  };
+
+  let currentLang = 'en';
+  let activeCallSid = null;
+  let lastHealth = null;
+  let hasRealEvent = false;
+  let relaySocket = null;
+  let wsLines = [];
+  let fleetState = {
+    station: { name: 'Taksim', lat: 41.0369, lng: 28.9850 },
+    drivers: [],
+    jobs: [],
+    sosAlerts: [],
+  };
+
   const form = document.getElementById('voiceForm');
+  const engineSubtitle = document.getElementById('engineSubtitle');
   const utteranceInput = document.getElementById('utteranceInput');
   const callerPhoneInput = document.getElementById('callerPhone');
-  const callSidInput = document.getElementById('callSidInput');
+  const sessionLabel = document.getElementById('sessionLabel');
+  const newSessionBtn = document.getElementById('newSessionBtn');
   const wsModeToggle = document.getElementById('wsModeToggle');
   const ttsToggle = document.getElementById('ttsToggle');
   const wsStatus = document.getElementById('wsStatus');
@@ -14,8 +148,14 @@
   const interruptBtn = document.getElementById('interruptBtn');
   const formStatus = document.getElementById('formStatus');
   const replySection = document.getElementById('replySection');
+  const stepReceived = document.getElementById('stepReceived');
+  const stepIntent = document.getElementById('stepIntent');
+  const stepIntentLabel = document.getElementById('stepIntentLabel');
+  const stepMatched = document.getElementById('stepMatched');
+  const stepMatchedLabel = document.getElementById('stepMatchedLabel');
+  const stepConfirm = document.getElementById('stepConfirm');
+  const stepConfirmLabel = document.getElementById('stepConfirmLabel');
   const metaIntent = document.getElementById('metaIntent');
-  const metaSource = document.getElementById('metaSource');
   const metaLang = document.getElementById('metaLang');
   const metaLatency = document.getElementById('metaLatency');
   const replyText = document.getElementById('replyText');
@@ -28,12 +168,57 @@
   const outboundBtn = document.getElementById('outboundBtn');
   const outboundStatus = document.getElementById('outboundStatus');
   const sseStatus = document.getElementById('sseStatus');
+  const radarSummary = document.getElementById('radarSummary');
+  const taxiRadar = document.getElementById('taxiRadar');
   const eventFeed = document.getElementById('eventFeed');
+  const traceHealthLine = document.getElementById('traceHealthLine');
   const wsLog = document.getElementById('wsLog');
 
-  let hasRealEvent = false;
-  let relaySocket = null;
-  let wsLines = [];
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  }
+
+  function applyHealthUi() {
+    if (!lastHealth) return;
+    engineSubtitle.textContent = lastHealth.geminiConfigured ? t('engineGemini') : t('engineRules');
+    if (lastHealth.twilioOutboundConfigured) {
+      outboundBtn.disabled = false;
+      setStatus(outboundStatus, t('outboundReady'), 'ok');
+    } else {
+      outboundBtn.disabled = true;
+      setStatus(outboundStatus, t('outboundDisabled'), '');
+    }
+    traceHealthLine.textContent =
+      `engine=${lastHealth.engineMode || (lastHealth.geminiConfigured ? 'gemini' : 'deterministic-rules')} · ` +
+      `voiceBridge=${Boolean(lastHealth.voiceBridge)} · ` +
+      `twilioOutbound=${Boolean(lastHealth.twilioOutboundConfigured)} · ` +
+      `drivers=${lastHealth.drivers || 0} · activeSos=${lastHealth.activeSos || 0}`;
+  }
+
+  function updateSessionLabel() {
+    sessionLabel.textContent = activeCallSid ? `Session: ${activeCallSid}` : t('sessionAuto');
+  }
+
+  function applyLanguage(lang) {
+    currentLang = lang === 'tr' ? 'tr' : 'en';
+    document.documentElement.lang = currentLang;
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === currentLang);
+    });
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (key && I18N[currentLang][key]) {
+        el.textContent = I18N[currentLang][key];
+      }
+    });
+    utteranceInput.placeholder = t('utterancePlaceholder');
+    updateSessionLabel();
+    if (!wsModeToggle.checked) {
+      setStatus(wsStatus, t('httpMode'), '');
+    }
+    if (lastHealth) applyHealthUi();
+    renderRadar();
+  }
 
   function setStatus(el, text, cls) {
     el.textContent = text;
@@ -41,7 +226,7 @@
   }
 
   function logWs(direction, obj) {
-    const line = `${new Date().toLocaleTimeString('tr-TR')} ${direction} ${JSON.stringify(obj)}`;
+    const line = `${new Date().toLocaleTimeString()} ${direction} ${JSON.stringify(obj)}`;
     wsLines.unshift(line);
     if (wsLines.length > 20) wsLines.length = 20;
     wsLog.textContent = wsLines.join('\n');
@@ -55,6 +240,151 @@
       utter.lang = lang === 'en' ? 'en-US' : 'tr-TR';
       window.speechSynthesis.speak(utter);
     } catch (_) {}
+  }
+
+  function svgEl(tag, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs || {}).forEach((k) => node.setAttribute(k, String(attrs[k])));
+    return node;
+  }
+
+  function renderRadar() {
+    if (!taxiRadar) return;
+    while (taxiRadar.firstChild) taxiRadar.removeChild(taxiRadar.firstChild);
+
+    const drivers = Array.isArray(fleetState.drivers) ? fleetState.drivers : [];
+    const jobs = Array.isArray(fleetState.jobs) ? fleetState.jobs : [];
+    const activeAlerts = (Array.isArray(fleetState.sosAlerts) ? fleetState.sosAlerts : [])
+      .filter((a) => a && a.status === 'ACTIVE');
+    const station = fleetState.station || { name: 'Taksim', lat: 41.0369, lng: 28.9850 };
+
+    const activeJobs = jobs.filter((j) => j && (j.status === 'OFFERED' || j.status === 'ACCEPTED'));
+    const highlightedDriverIds = new Set();
+    activeJobs.forEach((j) => {
+      if (j.assignedDriverId) highlightedDriverIds.add(j.assignedDriverId);
+      else if (j.offeredDriverId) highlightedDriverIds.add(j.offeredDriverId);
+    });
+
+    const points = [{ lat: station.lat, lng: station.lng }];
+    drivers.forEach((d) => {
+      if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) points.push({ lat: d.lat, lng: d.lng });
+    });
+    activeJobs.forEach((j) => {
+      if (Number.isFinite(j.lat) && Number.isFinite(j.lng)) points.push({ lat: j.lat, lng: j.lng });
+    });
+    activeAlerts.forEach((a) => {
+      if (Number.isFinite(a.lat) && Number.isFinite(a.lng)) points.push({ lat: a.lat, lng: a.lng });
+    });
+
+    let minLat = 41.018;
+    let maxLat = 41.052;
+    let minLng = 28.965;
+    let maxLng = 29.006;
+    points.forEach((p) => {
+      if (p.lat < minLat) minLat = p.lat - 0.004;
+      if (p.lat > maxLat) maxLat = p.lat + 0.004;
+      if (p.lng < minLng) minLng = p.lng - 0.005;
+      if (p.lng > maxLng) maxLng = p.lng + 0.005;
+    });
+
+    const W = 360;
+    const H = 240;
+    const padX = 28;
+    const padY = 24;
+    const project = (lat, lng) => {
+      const x = padX + ((lng - minLng) / Math.max(0.001, maxLng - minLng)) * (W - padX * 2);
+      const y = H - padY - ((lat - minLat) / Math.max(0.001, maxLat - minLat)) * (H - padY * 2);
+      return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+    };
+
+    // Subtle hairline coordinate grid
+    for (let i = 1; i <= 3; i += 1) {
+      const gx = (W / 4) * i;
+      const gy = (H / 4) * i;
+      taxiRadar.appendChild(svgEl('line', { x1: gx, y1: 0, x2: gx, y2: H, stroke: '#eef0f3', 'stroke-width': 1 }));
+      taxiRadar.appendChild(svgEl('line', { x1: 0, y1: gy, x2: W, y2: gy, stroke: '#eef0f3', 'stroke-width': 1 }));
+    }
+
+    // Station crosshair
+    const st = project(station.lat, station.lng);
+    taxiRadar.appendChild(svgEl('circle', { cx: st.x, cy: st.y, r: 16, fill: 'none', stroke: '#d7dce2', 'stroke-dasharray': '3 3' }));
+    const stTxt = svgEl('text', { x: st.x + 8, y: st.y - 8, fill: '#5b6472', 'font-size': 9, 'font-family': 'ui-monospace, monospace' });
+    stTxt.textContent = 'HQ';
+    taxiRadar.appendChild(stTxt);
+
+    // Active job pickup pins & route lines to matched driver
+    activeJobs.slice(0, 6).forEach((job) => {
+      if (!Number.isFinite(job.lat) || !Number.isFinite(job.lng)) return;
+      const pPos = project(job.lat, job.lng);
+      const targetDriverId = job.assignedDriverId || job.offeredDriverId;
+      const drv = drivers.find((d) => d.id === targetDriverId);
+      const isSos = job.source === 'twilio-voice-sos';
+      if (drv && Number.isFinite(drv.lat) && Number.isFinite(drv.lng)) {
+        const dPos = project(drv.lat, drv.lng);
+        taxiRadar.appendChild(svgEl('line', {
+          x1: dPos.x,
+          y1: dPos.y,
+          x2: pPos.x,
+          y2: pPos.y,
+          stroke: isSos ? '#b91c1c' : '#2563eb',
+          'stroke-width': 1.6,
+          'stroke-dasharray': job.status === 'ACCEPTED' ? '' : '4 3',
+        }));
+      }
+      taxiRadar.appendChild(svgEl('rect', {
+        x: pPos.x - 4,
+        y: pPos.y - 4,
+        width: 8,
+        height: 8,
+        fill: isSos ? '#b91c1c' : '#2563eb',
+      }));
+    });
+
+    // Active SOS rings
+    activeAlerts.forEach((alert) => {
+      if (!Number.isFinite(alert.lat) || !Number.isFinite(alert.lng)) return;
+      const aPos = project(alert.lat, alert.lng);
+      taxiRadar.appendChild(svgEl('circle', {
+        cx: aPos.x,
+        cy: aPos.y,
+        r: 12,
+        fill: 'rgba(185,28,28,0.12)',
+        stroke: '#b91c1c',
+        'stroke-width': 1.5,
+      }));
+      const sTxt = svgEl('text', { x: aPos.x + 14, y: aPos.y + 3, fill: '#b91c1c', 'font-size': 9, 'font-weight': 700, 'font-family': 'ui-monospace, monospace' });
+      sTxt.textContent = 'SOS';
+      taxiRadar.appendChild(sTxt);
+    });
+
+    // Driver markers
+    drivers.forEach((d) => {
+      if (!Number.isFinite(d.lat) || !Number.isFinite(d.lng)) return;
+      const pos = project(d.lat, d.lng);
+      const isMatched = highlightedDriverIds.has(d.id);
+      let fill = '#9ca3af';
+      if (d.status === 'DURAKTAYIM') fill = '#111827';
+      else if (d.status === 'BOS') fill = '#15803d';
+      if (isMatched) {
+        taxiRadar.appendChild(svgEl('circle', { cx: pos.x, cy: pos.y, r: 9, fill: 'rgba(37,99,235,0.15)', stroke: '#2563eb', 'stroke-width': 1.4 }));
+        fill = '#2563eb';
+      }
+      taxiRadar.appendChild(svgEl('circle', { cx: pos.x, cy: pos.y, r: isMatched ? 4.5 : 3.8, fill }));
+      const lbl = svgEl('text', {
+        x: pos.x + 6,
+        y: pos.y + 3,
+        fill: isMatched ? '#111827' : '#5b6472',
+        'font-size': 8.5,
+        'font-family': 'ui-monospace, monospace',
+      });
+      lbl.textContent = (d.plate || d.id).replace(/^34\s+TKS\s+/i, '#');
+      taxiRadar.appendChild(lbl);
+    });
+
+    const freeCount = drivers.filter((d) => d.status === 'BOS' || d.status === 'DURAKTAYIM').length;
+    radarSummary.textContent = currentLang === 'tr'
+      ? `${drivers.length} araç · ${freeCount} uygun · ${activeJobs.length} aktif iş · ${activeAlerts.length} SOS`
+      : `${drivers.length} vehicles · ${freeCount} available · ${activeJobs.length} active · ${activeAlerts.length} SOS`;
   }
 
   function prependFeedItem(title, detail, isSos) {
@@ -74,7 +404,7 @@
 
     const timeSpan = document.createElement('span');
     timeSpan.className = 'feed-meta';
-    timeSpan.textContent = new Date().toLocaleTimeString('tr-TR');
+    timeSpan.textContent = new Date().toLocaleTimeString();
 
     head.appendChild(titleSpan);
     head.appendChild(timeSpan);
@@ -93,29 +423,55 @@
   }
 
   function renderResult(data) {
+    if (data.sessionCallSid || data.callSid) {
+      activeCallSid = data.sessionCallSid || data.callSid;
+      updateSessionLabel();
+    }
+
     replySection.hidden = false;
-    replySection.className = data.urgency === 'emergency' ? 'reply-block sos' : 'reply-block';
+    const isSos = data.urgency === 'emergency';
+    replySection.className = isSos ? 'reply-block sos' : 'reply-block';
+
+    stepReceived.className = 'pipeline-step done';
+    stepIntent.className = isSos ? 'pipeline-step sos' : 'pipeline-step done';
+    stepIntentLabel.textContent = data.intent ? `${data.intent}` : t('stepIntent');
+    if (data.job && data.job.offeredDriverName) {
+      stepMatched.className = isSos ? 'pipeline-step sos' : 'pipeline-step done';
+      stepMatchedLabel.textContent = data.job.offeredDriverName;
+    } else {
+      stepMatched.className = 'pipeline-step';
+      stepMatchedLabel.textContent = t('stepVehicle');
+    }
+    if (data.confirmation && data.confirmation.body) {
+      stepConfirm.className = 'pipeline-step done';
+      stepConfirmLabel.textContent = data.confirmation.channel.toUpperCase();
+    } else {
+      stepConfirm.className = 'pipeline-step';
+      stepConfirmLabel.textContent = t('stepConfirm');
+    }
+
     metaIntent.textContent = `intent: ${data.intent || '-'} (${data.urgency || 'normal'})`;
-    metaSource.textContent = `source: ${data.engineSource || 'websocket'}`;
     metaLang.textContent = `lang: ${data.language || '-'}`;
     if (data.metrics) {
-      metaLatency.textContent = `extract=${data.metrics.extractMs}ms dispatch=${data.metrics.dispatchMs}ms total=${data.metrics.totalMs}ms`;
+      metaLatency.textContent = `${data.metrics.totalMs} ms (extract ${data.metrics.extractMs} · dispatch ${data.metrics.dispatchMs})`;
     } else {
-      metaLatency.textContent = 'latency: ws-live';
+      metaLatency.textContent = 'ws-live';
     }
     replyText.textContent = data.replyText || '';
-    speakIfEnabled(data.replyText || '', data.language || 'tr');
+    speakIfEnabled(data.replyText || '', data.language || currentLang);
+
     if (data.confirmation && data.confirmation.body) {
       confirmBox.hidden = false;
       confirmTitle.textContent =
-        `${data.confirmation.channel.toUpperCase()} Onay · ${data.confirmation.mode} (${data.confirmation.to})`;
+        `${data.confirmation.channel.toUpperCase()} ${t('confirmPreview')} · ${data.confirmation.mode} (${data.confirmation.to})`;
       confirmBody.textContent = data.confirmation.body;
     } else {
       confirmBox.hidden = true;
     }
+
     resultJson.textContent = JSON.stringify(
       {
-        callSid: data.callSid,
+        sessionCallSid: data.sessionCallSid || data.callSid,
         intent: data.intent,
         urgency: data.urgency,
         engineSource: data.engineSource,
@@ -154,14 +510,14 @@
       const url = `${proto}//${window.location.host}/ws/conversation-relay`;
       const ws = new WebSocket(url);
       relaySocket = ws;
-      setStatus(wsStatus, 'WS bağlanıyor...', '');
+      setStatus(wsStatus, t('wsConnecting'), '');
 
       ws.onopen = () => {
-        setStatus(wsStatus, 'WS açık (/ws/conversation-relay)', 'ok');
+        setStatus(wsStatus, t('wsOpen'), 'ok');
         const setupMsg = {
           type: 'setup',
-          callSid: callSidInput.value.trim() || 'CA-DEMO-01',
-          from: callerPhoneInput.value.trim() || '+905551112233',
+          callSid: activeCallSid || `WS-${Date.now().toString(36)}`,
+          from: callerPhoneInput.value.trim() || '+14155550199',
           to: '+15551234567',
         };
         ws.send(JSON.stringify(setupMsg));
@@ -179,31 +535,27 @@
         logWs('<-', msg);
         if (msg.type === 'text') {
           renderResult({
-            callSid: callSidInput.value.trim() || 'CA-DEMO-01',
+            callSid: activeCallSid,
             intent: 'ws-reply',
             urgency: /acil|emergency/i.test(msg.token || '') ? 'emergency' : 'normal',
             engineSource: 'ws-conversation-relay',
             language: /taxi|emergency/i.test(msg.token || '') ? 'en' : 'tr',
             replyText: msg.token || '',
           });
-          setStatus(formStatus, 'WebSocket yanıtı alındı.', 'ok');
+          setStatus(formStatus, 'WS reply received.', 'ok');
         } else if (msg.type === 'info' && msg.event === 'barge_in_acked') {
-          setStatus(formStatus, `Barge-in onaylandı (toplam: ${msg.bargeInCount}).`, '');
+          setStatus(formStatus, `Barge-in acked (${msg.bargeInCount}).`, '');
         }
       };
 
       ws.onerror = () => {
-        setStatus(wsStatus, 'WS bağlantı hatası', 'sos');
-        reject(new Error('WebSocket bağlantısı kurulamadı'));
+        setStatus(wsStatus, t('wsError'), 'sos');
+        reject(new Error(t('wsError')));
       };
 
       ws.onclose = () => {
         if (relaySocket === ws) relaySocket = null;
-        if (wsModeToggle.checked) {
-          setStatus(wsStatus, 'WS kapandı', '');
-        } else {
-          setStatus(wsStatus, 'HTTP Simulate modu', '');
-        }
+        setStatus(wsStatus, wsModeToggle.checked ? t('wsClosed') : t('httpMode'), '');
       };
     });
   }
@@ -213,7 +565,7 @@
       ensureRelayWs().catch((err) => setStatus(formStatus, err.message, 'sos'));
     } else {
       closeRelayWs();
-      setStatus(wsStatus, 'HTTP Simulate modu', '');
+      setStatus(wsStatus, t('httpMode'), '');
     }
   });
 
@@ -227,38 +579,38 @@
         const frame = { type: 'prompt', voicePrompt: text };
         ws.send(JSON.stringify(frame));
         logWs('->', frame);
-        setStatus(formStatus, 'WS çerçevesi gönderildi...', '');
+        setStatus(formStatus, 'WS frame sent...', '');
       } catch (err) {
-        setStatus(formStatus, `WS Hatası: ${err.message}`, 'sos');
+        setStatus(formStatus, err.message, 'sos');
       }
       return;
     }
 
     sendBtn.disabled = true;
-    setStatus(formStatus, 'İşleniyor...', '');
+    setStatus(formStatus, t('processing'), '');
 
     try {
+      const payload = {
+        utterance: text,
+        callerPhone: String(callerPhone || '').trim(),
+      };
+      if (activeCallSid) payload.callSid = activeCallSid;
+
       const resp = await fetch('/api/voice/simulate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          utterance: text,
-          callerPhone: String(callerPhone || '').trim(),
-          callSid: callSidInput.value.trim() || 'CA-DEMO-01',
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || `HTTP ${resp.status}`);
-      }
+      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
       renderResult(data);
       if (data.urgency === 'emergency') {
-        setStatus(formStatus, 'Acil SOS alarmı ve en yakın araç sevk edildi.', 'sos');
+        setStatus(formStatus, currentLang === 'tr' ? 'Acil SOS alarmı ve en yakın araç sevk edildi.' : 'SOS alert triggered and nearest vehicle dispatched.', 'sos');
       } else {
-        setStatus(formStatus, `Tamamlandı (${data.metrics ? data.metrics.totalMs : '-'} ms).`, 'ok');
+        setStatus(formStatus, `${data.metrics ? data.metrics.totalMs : '-'} ms`, 'ok');
       }
     } catch (err) {
-      setStatus(formStatus, `Hata: ${err.message}`, 'sos');
+      setStatus(formStatus, err.message, 'sos');
     } finally {
       sendBtn.disabled = false;
     }
@@ -269,12 +621,18 @@
     submitUtterance(utteranceInput.value, callerPhoneInput.value);
   });
 
+  newSessionBtn.addEventListener('click', () => {
+    activeCallSid = null;
+    updateSessionLabel();
+    setStatus(formStatus, t('ready'), '');
+  });
+
   if (outboundForm) {
     outboundForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const phone = outboundPhone.value.trim();
       outboundBtn.disabled = true;
-      setStatus(outboundStatus, 'Arama başlatılıyor...', '');
+      setStatus(outboundStatus, t('processing'), '');
       try {
         const resp = await fetch('/api/voice/outbound-call', {
           method: 'POST',
@@ -282,18 +640,16 @@
           body: JSON.stringify({ to: phone }),
         });
         const data = await resp.json();
-        if (!resp.ok) {
-          throw new Error(data.error || `HTTP ${resp.status}`);
-        }
+        if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
         if (data.mode === 'live') {
-          setStatus(outboundStatus, `Canlı arama başlatıldı (CallSid: ${data.callSid})`, 'ok');
+          setStatus(outboundStatus, `Live call started (CallSid: ${data.callSid})`, 'ok');
         } else {
-          setStatus(outboundStatus, `Dry-run onaylandı (${data.to} → ${data.twimlUrl})`, 'ok');
+          setStatus(outboundStatus, `Dry-run validated (${data.to})`, 'ok');
         }
       } catch (err) {
-        setStatus(outboundStatus, `Hata: ${err.message}`, 'sos');
+        setStatus(outboundStatus, err.message, 'sos');
       } finally {
-        outboundBtn.disabled = false;
+        outboundBtn.disabled = !(lastHealth && lastHealth.twilioOutboundConfigured);
       }
     });
   }
@@ -305,13 +661,13 @@
         const frame = { type: 'dtmf', digit: '9' };
         ws.send(JSON.stringify(frame));
         logWs('->', frame);
-        setStatus(formStatus, 'DTMF 9 SOS gönderildi.', 'sos');
+        setStatus(formStatus, 'DTMF 9 SOS sent.', 'sos');
       } catch (err) {
         setStatus(formStatus, err.message, 'sos');
       }
       return;
     }
-    utteranceInput.value = 'Acil yardım SOS çağrısı tuşlandı';
+    utteranceInput.value = 'Emergency SOS alert pressed via DTMF 9';
     submitUtterance(utteranceInput.value, callerPhoneInput.value);
   });
 
@@ -329,7 +685,7 @@
         setStatus(formStatus, err.message, 'sos');
       }
     } else {
-      setStatus(formStatus, 'Ses kesildi (interrupt için WS modunu açın).', '');
+      setStatus(formStatus, currentLang === 'tr' ? 'Ses kesildi (interrupt için WS modunu açın).' : 'Audio stopped (enable WS mode for interrupt frame).', '');
     }
   });
 
@@ -337,8 +693,7 @@
     btn.addEventListener('click', async () => {
       const action = btn.getAttribute('data-action');
       if (action === 'multiturn') {
-        const sid = callSidInput.value.trim() || 'CA-MULTI-01';
-        callSidInput.value = sid;
+        activeCallSid = null;
         utteranceInput.value = 'Taksi lazım';
         await submitUtterance('Taksi lazım', callerPhoneInput.value);
         setTimeout(() => {
@@ -348,8 +703,9 @@
         return;
       }
       if (action === 'status') {
-        utteranceInput.value = 'Taksime ne oldu?';
-        await submitUtterance('Taksime ne oldu?', callerPhoneInput.value);
+        const q = currentLang === 'tr' ? 'Taksime ne oldu?' : 'Where is my taxi?';
+        utteranceInput.value = q;
+        await submitUtterance(q, callerPhoneInput.value);
         return;
       }
       const text = btn.getAttribute('data-utterance') || '';
@@ -360,11 +716,28 @@
     });
   });
 
-  // Optional Web Speech API microphone support
+  document.querySelectorAll('.lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => applyLanguage(btn.getAttribute('data-lang')));
+  });
+
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-tab');
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const isActive = b.getAttribute('data-tab') === tab;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+      });
+      document.getElementById('panelRadar').hidden = tab !== 'radar';
+      document.getElementById('panelFeed').hidden = tab !== 'feed';
+      document.getElementById('panelTrace').hidden = tab !== 'trace';
+    });
+  });
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     micBtn.disabled = true;
-    micBtn.textContent = 'Mikrofon yok';
+    micBtn.textContent = t('micUnsupported');
   } else {
     let activeRec = null;
     micBtn.addEventListener('click', () => {
@@ -373,13 +746,12 @@
         return;
       }
       const rec = new SpeechRecognition();
-      rec.lang = 'tr-TR';
+      rec.lang = currentLang === 'en' ? 'en-US' : 'tr-TR';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       activeRec = rec;
-      micBtn.textContent = 'Dinleniyor...';
-      setStatus(formStatus, 'Konuşun...', '');
-
+      micBtn.textContent = t('micListening');
+      setStatus(formStatus, t('speakNow'), '');
       rec.onresult = (event) => {
         const transcript = event.results && event.results[0] && event.results[0][0]
           ? event.results[0][0].transcript
@@ -389,51 +761,95 @@
           submitUtterance(transcript, callerPhoneInput.value);
         }
       };
-      rec.onerror = (event) => {
-        setStatus(formStatus, `Mikrofon hatası: ${event.error}`, 'sos');
-      };
+      rec.onerror = (event) => setStatus(formStatus, `Mic error: ${event.error}`, 'sos');
       rec.onend = () => {
         activeRec = null;
-        micBtn.textContent = 'Mikrofon';
+        micBtn.textContent = t('btnMic');
       };
       rec.start();
     });
   }
 
+  function upsertById(arr, item) {
+    if (!item || !item.id) return arr;
+    const idx = arr.findIndex((x) => x && x.id === item.id);
+    if (idx >= 0) arr[idx] = item;
+    else arr.unshift(item);
+    return arr;
+  }
+
   function connectSse() {
     if (typeof EventSource !== 'function') {
-      setStatus(sseStatus, 'Tarayıcı SSE desteklemiyor.', 'sos');
+      setStatus(sseStatus, 'SSE unsupported', 'sos');
       return;
     }
     const es = new EventSource('/api/events');
-    es.addEventListener('open', () => setStatus(sseStatus, 'Canlı bağlantı açık.', 'ok'));
-    es.addEventListener('error', () => setStatus(sseStatus, 'Bağlantı koptu, yeniden bağlanılıyor...', 'sos'));
+    es.addEventListener('open', () => setStatus(sseStatus, t('sseOpen'), 'ok'));
+    es.addEventListener('error', () => setStatus(sseStatus, t('sseLost'), 'sos'));
+    es.addEventListener('snapshot', (ev) => {
+      const snap = (JSON.parse(ev.data) || {}).payload || {};
+      if (snap.station) fleetState.station = snap.station;
+      if (Array.isArray(snap.drivers)) fleetState.drivers = snap.drivers;
+      if (Array.isArray(snap.jobs)) fleetState.jobs = snap.jobs;
+      if (Array.isArray(snap.sosAlerts)) fleetState.sosAlerts = snap.sosAlerts;
+      renderRadar();
+    });
+    es.addEventListener('driver_updated', (ev) => {
+      const driver = (JSON.parse(ev.data) || {}).payload || {};
+      fleetState.drivers = upsertById(fleetState.drivers, driver);
+      renderRadar();
+    });
     es.addEventListener('job_created', (ev) => {
       const job = (JSON.parse(ev.data) || {}).payload || {};
-      const label = job.source === 'twilio-voice-sos' ? `SOS İŞ · ${job.id}` : `YENİ İŞ · ${job.id}`;
+      fleetState.jobs = upsertById(fleetState.jobs, job);
+      renderRadar();
+      const label = job.source === 'twilio-voice-sos' ? `SOS JOB · ${job.id}` : `NEW JOB · ${job.id}`;
       prependFeedItem(
         label,
-        `${job.customerText} | mod=${job.selectionMode} | aday=${job.offeredDriverName || 'Dispeçer'}`,
+        `${job.customerText} | mode=${job.selectionMode} | driver=${job.offeredDriverName || 'Dispatcher'}`,
         job.source === 'twilio-voice-sos'
       );
     });
+    es.addEventListener('job_accepted', (ev) => {
+      const job = (JSON.parse(ev.data) || {}).payload || {};
+      fleetState.jobs = upsertById(fleetState.jobs, job);
+      renderRadar();
+      prependFeedItem(`ACCEPTED · ${job.id}`, `Driver: ${job.assignedDriverName || job.offeredDriverName || '-'}`, false);
+    });
     es.addEventListener('job_updated', (ev) => {
       const job = (JSON.parse(ev.data) || {}).payload || {};
+      fleetState.jobs = upsertById(fleetState.jobs, job);
+      renderRadar();
       prependFeedItem(
-        `İŞ GÜNCELLENDİ · ${job.id} (${job.status})`,
-        `Önerilen: ${job.offeredDriverName || '-'} | Atanan: ${job.assignedDriverName || '-'}`,
+        `UPDATED · ${job.id} (${job.status})`,
+        `Offered: ${job.offeredDriverName || '-'} | Assigned: ${job.assignedDriverName || '-'}`,
         false
       );
     });
     es.addEventListener('sos_triggered', (ev) => {
       const alert = (JSON.parse(ev.data) || {}).payload || {};
-      prependFeedItem(`ACİL SOS · ${alert.id}`, `${alert.note} (${alert.lat}, ${alert.lng})`, true);
+      fleetState.sosAlerts = upsertById(fleetState.sosAlerts, alert);
+      renderRadar();
+      prependFeedItem(`EMERGENCY SOS · ${alert.id}`, `${alert.note} (${alert.lat}, ${alert.lng})`, true);
     });
     es.addEventListener('sos_resolved', (ev) => {
       const alert = (JSON.parse(ev.data) || {}).payload || {};
-      prependFeedItem(`SOS KAPANDI · ${alert.id}`, `Kapatan: ${alert.resolvedBy || 'Dispeçer'}`, false);
+      fleetState.sosAlerts = upsertById(fleetState.sosAlerts, alert);
+      renderRadar();
+      prependFeedItem(`SOS RESOLVED · ${alert.id}`, `By: ${alert.resolvedBy || 'Dispatcher'}`, false);
     });
   }
 
+  async function loadHealth() {
+    try {
+      const res = await fetch('/health');
+      if (!res.ok) return;
+      lastHealth = await res.json();
+      applyHealthUi();
+    } catch (_) {}
+  }
+
+  applyLanguage('en');
+  loadHealth();
   connectSse();
 }());

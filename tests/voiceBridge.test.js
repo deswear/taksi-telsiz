@@ -602,3 +602,31 @@ test('Voice dispatch and driver acceptance send Twilio WhatsApp/SMS confirmation
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('POST /api/voice/simulate auto-generates SIM- sessionCallSid when omitted and exposes engineMode on /health', async () => {
+  const { server, baseUrl } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+  try {
+    const health = await (await fetch(`${baseUrl}/health`)).json();
+    assert.equal(health.engineMode, 'deterministic-rules');
+
+    const res = await fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        utterance: 'Please send a taxi to Galata Tower entrance',
+        callerPhone: '+14155550199',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.match(String(data.sessionCallSid || ''), /^SIM-[a-f0-9]{12}$/);
+
+    const pageHtml = await (await fetch(`${baseUrl}/voice-demo.html`)).text();
+    assert.ok(pageHtml.includes('id="taxiRadar"'));
+    assert.ok(!pageHtml.includes('id="callSidInput"'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
