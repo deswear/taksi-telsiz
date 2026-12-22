@@ -1,0 +1,16 @@
+.git
+.github
+tests
+docs
+*.bat
+*.log
+.env
+.env.*
+DEVPOST_SUBMISSION.md
+DURAK_PILOT_KILAVUZU.md
+ROADMAP.md
+ARACLAR.md
+AGENTS.md
+agent-manifest.yaml
+index.html
+.nojekyll
