@@ -1,5 +1,9 @@
 # TaksiTelsiz — Zello-Üstü Akıllı Taksi Telsizi & Canlı Durak Simülatörü
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **Twilio Voice AI Hackathon (Track 1: Voice AI Agent / Utility Hotline):** Added zero-dependency **Twilio ConversationRelay** phone integration (`src/voiceBridge.js`), native RFC 6455 WebSocket (`/ws/conversation-relay`), multi-turn **Gemini (`gemini-2.5-flash`)** JSON intent extraction with deterministic fallback, `crypto.timingSafeEqual` HMAC-SHA1 signature verification (`GET/POST /api/voice/twiml`), interactive judge simulator (`/voice-demo.html`), Render env blueprint ([render.yaml](render.yaml)), and Devpost copy ([DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)).
+
 ![TaksiTelsiz — Dispatch & PTT Radar (Swiss Transit Map)](docs/swiss-hero.png)
 
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.

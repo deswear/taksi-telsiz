@@ -2,6 +2,7 @@
   "name": "taksi-telsiz",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "TaksiTelsiz - Zello-üstü akıllı taksi telsizi ve durak dispeçer MVP",
   "main": "src/server.js",
   "scripts": {

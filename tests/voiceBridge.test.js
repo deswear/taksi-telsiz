@@ -1,0 +1,469 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const net = require('node:net');
+
+const { createServer } = require('../src/server');
+const {
+  verifyTwilioSignature,
+  extractDispatchIntent,
+  parseWsFrames,
+} = require('../src/voiceBridge');
+
+function computeTwilioSig(authToken, fullUrl, params) {
+  let data = fullUrl;
+  const keys = Object.keys(params || {}).sort();
+  for (const key of keys) {
+    data += key + String(params[key]);
+  }
+  return crypto.createHmac('sha1', authToken).update(data, 'utf8').digest('base64');
+}
+
+function encodeMaskedClientTextFrame(text) {
+  const payload = Buffer.from(text, 'utf8');
+  const maskKey = crypto.randomBytes(4);
+  const masked = Buffer.allocUnsafe(payload.length);
+  for (let i = 0; i < payload.length; i += 1) {
+    masked[i] = payload[i] ^ maskKey[i & 3];
+  }
+  if (payload.length < 126) {
+    return Buffer.concat([Buffer.from([0x81, 0x80 | payload.length]), maskKey, masked]);
+  }
+  const header = Buffer.alloc(4);
+  header[0] = 0x81;
+  header[1] = 0x80 | 126;
+  header.writeUInt16BE(payload.length, 2);
+  return Buffer.concat([header, maskKey, masked]);
+}
+
+async function startTestServer(options = {}) {
+  const { server, engine } = createServer({
+    engineOptions: { offerTimeoutMs: 5000 },
+    ...options,
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+  return { server, engine, port: addr.port, baseUrl };
+}
+
+test('verifyTwilioSignature accepts valid HMAC-SHA1 and rejects tampered or missing headers', () => {
+  const token = 'test-auth-token-12345';
+  const url = 'https://example.com/api/voice/twiml';
+  const params = { CallSid: 'CA12345', From: '+905551112233', Body: 'Taksim' };
+  const validSig = computeTwilioSig(token, url, params);
+
+  assert.equal(verifyTwilioSignature(token, url, params, validSig), true);
+  assert.equal(verifyTwilioSignature(token, url, params, validSig + 'x'), false);
+  assert.equal(verifyTwilioSignature(token, url, { ...params, From: '+905559999999' }, validSig), false);
+  assert.equal(verifyTwilioSignature(token, url, params, ''), false);
+  assert.equal(verifyTwilioSignature('', url, params, validSig), false);
+});
+
+test('POST /api/voice/twiml returns valid ConversationRelay XML and enforces Twilio signature', async () => {
+  const authToken = 'twilio-secret-test-key';
+  const { server, baseUrl } = await startTestServer({ twilioAuthToken: authToken });
+  try {
+    const endpoint = `${baseUrl}/api/voice/twiml`;
+    const params = { CallSid: 'CA987', From: '+905550001122' };
+    const formBody = new URLSearchParams(params).toString();
+
+    // Missing/invalid signature -> 403
+    const badRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': 'invalid-signature',
+      },
+      body: formBody,
+    });
+    assert.equal(badRes.status, 403);
+
+    // Valid signature -> 200 TwiML
+    const sig = computeTwilioSig(authToken, endpoint, params);
+    const okRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': sig,
+      },
+      body: formBody,
+    });
+    assert.equal(okRes.status, 200);
+    assert.match(okRes.headers.get('content-type') || '', /text\/xml/);
+    const xml = await okRes.text();
+    assert.match(xml, /<Response>/);
+    assert.match(xml, /<ConversationRelay /);
+    assert.match(xml, /\/ws\/conversation-relay/);
+    assert.match(xml, /language="tr-TR"/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/voice/simulate handles TR FIFO dispatch and EN pickup replies', async () => {
+  const { server, baseUrl } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+  try {
+    const trRes = await fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        utterance: 'Taksim İstiklal Caddesi No 42 önünden taksi lazım',
+        callerPhone: '+905551112233',
+      }),
+    });
+    assert.equal(trRes.status, 200);
+    const trData = await trRes.json();
+    assert.equal(trData.intent, 'dispatch');
+    assert.equal(trData.language, 'tr');
+    assert.equal(trData.engineSource, 'deterministic-fallback');
+    assert.equal(trData.job.selectionMode, 'fifo');
+    assert.ok(trData.job.offeredDriverName);
+    assert.ok(trData.replyText.includes(trData.job.offeredDriverName));
+
+    const enRes = await fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        utterance: 'Please send a taxi to Galata Tower entrance',
+        callerPhone: '+14155550199',
+      }),
+    });
+    assert.equal(enRes.status, 200);
+    const enData = await enRes.json();
+    assert.equal(enData.intent, 'dispatch');
+    assert.equal(enData.language, 'en');
+    assert.match(enData.replyText, /Taxi /);
+    assert.match(enData.replyText, /10 seconds/);
+
+    const logsRes = await fetch(`${baseUrl}/api/voice/logs`);
+    assert.equal(logsRes.status, 200);
+    const logsData = await logsRes.json();
+    assert.equal(logsData.logs.length, 2);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/voice/simulate triggers nearest dispatch and active SOS alert on emergency', async () => {
+  const { server, baseUrl } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+  try {
+    const res = await fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        utterance: 'Kadıköy İskele önünde trafik kazası oldu acil yardım gönderin',
+        callerPhone: '+905559990011',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.intent, 'sos');
+    assert.equal(data.urgency, 'emergency');
+    assert.equal(data.job.selectionMode, 'nearest');
+    assert.equal(data.job.source, 'twilio-voice-sos');
+    assert.ok(data.sosAlert && data.sosAlert.status === 'ACTIVE');
+
+    const health = await (await fetch(`${baseUrl}/health`)).json();
+    assert.equal(health.voiceBridge, true);
+    assert.ok(health.activeSos >= 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('extractDispatchIntent uses Gemini JSON response and falls back cleanly on HTTP 500 or bad JSON', async () => {
+  const okMock = async () => ({
+    ok: true,
+    async json() {
+      return {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    intent: 'dispatch',
+                    language: 'tr',
+                    address: 'Beşiktaş Meydanı',
+                    urgency: 'normal',
+                    landmark: 'Beşiktaş Meydanı',
+                    passengerNote: 'Hızlı çıkış',
+                    replyText: 'Beşiktaş Meydanı için araç yönlendiriliyor.',
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      };
+    },
+  });
+
+  const geminiOut = await extractDispatchIntent('Beşiktaş Meydanı taksi', {
+    apiKey: 'fake-key-for-mock',
+    fetchFn: okMock,
+  });
+  assert.equal(geminiOut.engineSource, 'gemini');
+  assert.equal(geminiOut.address, 'Beşiktaş Meydanı');
+  assert.equal(geminiOut.intent, 'dispatch');
+
+  const http500Mock = async () => ({ ok: false, status: 500 });
+  const fallback500 = await extractDispatchIntent('Taksim Caddesi No 10 taksi lazım', {
+    apiKey: 'fake-key-for-mock',
+    fetchFn: http500Mock,
+  });
+  assert.equal(fallback500.engineSource, 'deterministic-fallback');
+  assert.equal(fallback500.intent, 'dispatch');
+
+  const badJsonMock = async () => ({
+    ok: true,
+    async json() {
+      return {
+        candidates: [{ content: { parts: [{ text: 'not valid json {{{' }] } }],
+      };
+    },
+  });
+  const fallbackBadJson = await extractDispatchIntent('Kadıköy kaza acil yardım', {
+    apiKey: 'fake-key-for-mock',
+    fetchFn: badJsonMock,
+  });
+  assert.equal(fallbackBadJson.engineSource, 'deterministic-fallback');
+  assert.equal(fallbackBadJson.intent, 'sos');
+});
+
+test('WebSocket /ws/conversation-relay completes RFC 6455 handshake and handles setup, prompt, and DTMF 9', async () => {
+  const { server, engine, port } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+
+  try {
+    const wsKey = crypto.randomBytes(16).toString('base64');
+    const expectedAccept = crypto
+      .createHash('sha1')
+      .update(wsKey + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', 'utf8')
+      .digest('base64');
+
+    const messages = [];
+    await new Promise((resolve, reject) => {
+      const socket = net.createConnection({ host: '127.0.0.1', port }, () => {
+        socket.write(
+          'GET /ws/conversation-relay HTTP/1.1\r\n' +
+            `Host: 127.0.0.1:${port}\r\n` +
+            'Upgrade: websocket\r\n' +
+            'Connection: Upgrade\r\n' +
+            `Sec-WebSocket-Key: ${wsKey}\r\n` +
+            'Sec-WebSocket-Version: 13\r\n\r\n'
+        );
+      });
+
+      const timer = setTimeout(() => {
+        socket.destroy();
+        reject(new Error('WebSocket test timed out'));
+      }, 4000);
+
+      let handshakeDone = false;
+      let rx = Buffer.alloc(0);
+
+      socket.on('data', (chunk) => {
+        rx = Buffer.concat([rx, chunk]);
+        if (!handshakeDone) {
+          const headerEnd = rx.indexOf('\r\n\r\n');
+          if (headerEnd === -1) return;
+          const headerText = rx.subarray(0, headerEnd).toString('utf8');
+          assert.match(headerText, /HTTP\/1\.1 101 Switching Protocols/);
+          assert.ok(headerText.includes(`Sec-WebSocket-Accept: ${expectedAccept}`));
+          handshakeDone = true;
+          rx = rx.subarray(headerEnd + 4);
+
+          socket.write(
+            encodeMaskedClientTextFrame(
+              JSON.stringify({ type: 'setup', callSid: 'CA-WS-01', from: '+905553334455', to: '+15551234567' })
+            )
+          );
+          socket.write(
+            encodeMaskedClientTextFrame(
+              JSON.stringify({
+                type: 'prompt',
+                voicePrompt: 'Taksim İstiklal Caddesi No 15 önünden taksi istiyorum',
+              })
+            )
+          );
+          socket.write(encodeMaskedClientTextFrame(JSON.stringify({ type: 'dtmf', digit: '9' })));
+        }
+
+        const parsed = parseWsFrames(rx);
+        rx = parsed.remaining;
+        for (const frame of parsed.frames) {
+          if (frame.opcode === 0x1) {
+            messages.push(JSON.parse(frame.payload.toString('utf8')));
+          }
+        }
+        if (messages.length >= 2) {
+          clearTimeout(timer);
+          socket.end();
+          resolve();
+        }
+      });
+
+      socket.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].type, 'text');
+    assert.equal(messages[0].last, true);
+    assert.ok(messages[0].token.length > 10);
+    assert.equal(messages[1].type, 'text');
+    assert.equal(messages[1].last, true);
+
+    const state = engine.getState();
+    assert.ok(state.jobs.length >= 2);
+    assert.ok(state.activeSosCount >= 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Multi-turn clarification flow links callSid across turns and live status check returns active driver', async () => {
+  const { server, baseUrl } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+  try {
+    const callSid = 'CA-MULTI-TEST-1';
+    const callerPhone = '+905554443322';
+
+    // Turn 1: incomplete request -> clarify & pendingIntent = 'dispatch'
+    const t1 = await (
+      await fetch(`${baseUrl}/api/voice/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utterance: 'Taksi lazım', callerPhone, callSid }),
+      })
+    ).json();
+    assert.equal(t1.intent, 'clarify');
+    assert.equal(t1.pendingIntent, 'dispatch');
+    assert.equal(t1.job, null);
+    assert.ok(t1.metrics && t1.metrics.totalMs >= 0);
+
+    // Turn 2: address only on same callSid -> dispatch created
+    const t2 = await (
+      await fetch(`${baseUrl}/api/voice/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utterance: 'İstiklal Caddesi No 42', callerPhone, callSid }),
+      })
+    ).json();
+    assert.equal(t2.intent, 'dispatch');
+    assert.equal(t2.pendingIntent, null);
+    assert.ok(t2.job && t2.job.offeredDriverName);
+    assert.equal(t2.turnCount, 2);
+    assert.ok(t2.metrics && t2.metrics.totalMs >= 0);
+
+    // Turn 3: live status check on same callSid
+    const t3 = await (
+      await fetch(`${baseUrl}/api/voice/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ utterance: 'Taksime ne oldu?', callerPhone, callSid }),
+      })
+    ).json();
+    assert.equal(t3.intent, 'status');
+    assert.ok(t3.job && t3.job.id === t2.job.id);
+    assert.ok(t3.replyText.includes(t2.job.offeredDriverName));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('WebSocket interrupt (barge-in) acknowledges cleanly and subsequent prompt succeeds with latency metrics', async () => {
+  const { server, port } = await startTestServer({
+    voiceOptions: { apiKey: '' },
+  });
+  try {
+    const wsKey = crypto.randomBytes(16).toString('base64');
+    const messages = [];
+
+    await new Promise((resolve, reject) => {
+      const socket = net.createConnection({ host: '127.0.0.1', port }, () => {
+        socket.write(
+          'GET /ws/conversation-relay HTTP/1.1\r\n' +
+            `Host: 127.0.0.1:${port}\r\n` +
+            'Upgrade: websocket\r\n' +
+            'Connection: Upgrade\r\n' +
+            `Sec-WebSocket-Key: ${wsKey}\r\n` +
+            'Sec-WebSocket-Version: 13\r\n\r\n'
+        );
+      });
+
+      const timer = setTimeout(() => {
+        socket.destroy();
+        reject(new Error('WS barge-in test timed out'));
+      }, 4000);
+
+      let handshakeDone = false;
+      let rx = Buffer.alloc(0);
+
+      socket.on('data', (chunk) => {
+        rx = Buffer.concat([rx, chunk]);
+        if (!handshakeDone) {
+          const headerEnd = rx.indexOf('\r\n\r\n');
+          if (headerEnd === -1) return;
+          handshakeDone = true;
+          rx = rx.subarray(headerEnd + 4);
+
+          socket.write(
+            encodeMaskedClientTextFrame(
+              JSON.stringify({ type: 'setup', callSid: 'CA-BARGE-01', from: '+905558887766' })
+            )
+          );
+          socket.write(
+            encodeMaskedClientTextFrame(
+              JSON.stringify({ type: 'interrupt', utteranceUntilInterrupt: 'Anlaşıldı...' })
+            )
+          );
+          socket.write(
+            encodeMaskedClientTextFrame(
+              JSON.stringify({ type: 'prompt', voicePrompt: 'Galata Kulesi önünden taksi istiyorum' })
+            )
+          );
+        }
+
+        const parsed = parseWsFrames(rx);
+        rx = parsed.remaining;
+        for (const frame of parsed.frames) {
+          if (frame.opcode === 0x1) {
+            messages.push(JSON.parse(frame.payload.toString('utf8')));
+          }
+        }
+        if (messages.length >= 2) {
+          clearTimeout(timer);
+          socket.end();
+          resolve();
+        }
+      });
+
+      socket.on('error', (err) => {
+        clearTimeout(timer);
+        reject(err);
+      });
+    });
+
+    assert.equal(messages[0].type, 'info');
+    assert.equal(messages[0].event, 'barge_in_acked');
+    assert.equal(messages[0].bargeInCount, 1);
+    assert.equal(messages[1].type, 'text');
+    assert.equal(messages[1].last, true);
+    assert.ok(messages[1].token.length > 10);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
