@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TaksiTelsiz — Sesli AI Sevk Simülatörü</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/voice-demo.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>TaksiTelsiz — Sesli AI Sevk Hattı</h1>
+      <p>Twilio ConversationRelay · Çok Turlu Gemini Çıkarıcı · RFC 6455 WebSocket · Canlı SSE</p>
+    </div>
+    <nav class="nav-links" aria-label="Sayfalar">
+      <a href="/">Şoför &amp; Dispeçer</a>
+      <a href="/voice-demo.html" class="active">Sesli AI Simülatör</a>
+    </nav>
+  </header>
+
+  <main class="layout">
+    <section>
+      <div class="mode-bar">
+        <label><input id="wsModeToggle" type="checkbox" /> Gerçek WebSocket (/ws/conversation-relay)</label>
+        <label><input id="ttsToggle" type="checkbox" /> Yanıtı Sesli Oku</label>
+        <span id="wsStatus" class="status-line">HTTP Simulate modu</span>
+      </div>
+
+      <h2>1. Jüri Test Senaryoları</h2>
+      <div class="presets">
+        <button type="button" class="preset-btn" data-action="single" data-utterance="Taksim İstiklal Caddesi No 42 önünden taksi lazım" data-phone="+905551112233">
+          <span class="preset-label">TR Taksi Çağrısı</span>
+          <span class="preset-sample">Taksim İstiklal Caddesi No 42...</span>
+        </button>
+        <button type="button" class="preset-btn" data-action="single" data-utterance="Please send a taxi to Galata Tower entrance" data-phone="+14155550199">
+          <span class="preset-label">EN Pickup</span>
+          <span class="preset-sample">Please send a taxi to Galata Tower...</span>
+        </button>
+        <button type="button" class="preset-btn" data-action="multiturn">
+          <span class="preset-label">Çok Turlu Akış</span>
+          <span class="preset-sample">"Taksi lazım" → 600ms → "İstiklal Caddesi No 42"</span>
+        </button>
+        <button type="button" class="preset-btn" data-action="status">
+          <span class="preset-label">Canlı Durum Sorgusu</span>
+          <span class="preset-sample">Aynı callSid ile "Taksime ne oldu?"</span>
+        </button>
+        <button type="button" class="preset-btn" data-action="single" data-utterance="Kadıköy İskele önünde trafik kazası oldu acil yardım gönderin" data-phone="+905559990011">
+          <span class="preset-label sos">Acil SOS</span>
+          <span class="preset-sample">Kadıköy İskele önünde trafik kazası...</span>
+        </button>
+      </div>
+
+      <h2>2. Çağrı Metni, Mikrofon &amp; DTMF</h2>
+      <form id="voiceForm">
+        <div class="field-row">
+          <div class="field">
+            <label class="field-label" for="callerPhone">Arayan Numara</label>
+            <input id="callerPhone" type="text" placeholder="+905551112233" value="+905551112233" />
+          </div>
+          <div class="field">
+            <label class="field-label" for="callSidInput">Oturum CallSid</label>
+            <input id="callSidInput" type="text" value="CA-DEMO-01" />
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="utteranceInput">Konuşma Metni</label>
+          <textarea id="utteranceInput" placeholder="Örn: Taksim İstiklal Caddesi No 42 önünden taksi lazım" required></textarea>
+        </div>
+        <div class="actions">
+          <button id="sendBtn" type="submit" class="btn-primary">Çağrıyı Gönder</button>
+          <button id="micBtn" type="button" class="btn-secondary">Mikrofon</button>
+          <button id="dtmf9Btn" type="button" class="btn-danger">DTMF 9 (SOS)</button>
+          <button id="interruptBtn" type="button" class="btn-secondary">Barge-in</button>
+          <span id="formStatus" class="status-line">Hazır</span>
+        </div>
+      </form>
+
+      <div id="replySection" class="reply-block" hidden>
+        <div class="meta-row">
+          <span id="metaIntent">intent: -</span>
+          <span id="metaSource">source: -</span>
+          <span id="metaLang">lang: -</span>
+          <span id="metaLatency">latency: -</span>
+        </div>
+        <p id="replyText" class="reply-text"></p>
+        <pre id="resultJson"></pre>
+        <div id="confirmBox" class="confirm-block" hidden>
+          <div class="confirm-title" id="confirmTitle">SMS / WhatsApp Onay Önizlemesi</div>
+          <p class="confirm-body" id="confirmBody"></p>
+        </div>
+      </div>
+
+      <h2 class="section-spacer">3. Jüri Canlı Arama Testi (Beni Ara / Outbound Call)</h2>
+      <form id="outboundForm" class="outbound-row">
+        <input id="outboundPhone" type="text" placeholder="+905551112233" value="+905551112233" required />
+        <button id="outboundBtn" type="submit" class="btn-primary">Beni Ara</button>
+      </form>
+      <p id="outboundStatus" class="status-line">Twilio kimliği yoksa dry-run doğrulama döner (10 dk'da 3 çağrı limiti).</p>
+    </section>
+
+    <section>
+      <h2>Canlı Durak Akışı (SSE: /api/events)</h2>
+      <p id="sseStatus" class="status-line">Bağlanıyor...</p>
+      <ul id="eventFeed" class="feed-list">
+        <li class="feed-item muted">Henüz olay yok. Sol taraftan bir çağrı gönderin.</li>
+      </ul>
+
+      <h2>WebSocket Çerçeve Günlüğü</h2>
+      <pre id="wsLog">// WS modu açıldığında setup, prompt, interrupt, dtmf ve yanıt çerçeveleri burada görünür.</pre>
+    </section>
+  </main>
+
+  <script src="/voice-demo.js"></script>
+</body>
+</html>

@@ -5,6 +5,16 @@ const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
+const {
+  createSessionStore,
+  createRateLimiter,
+  triggerOutboundJudgeCall,
+  attachDriverAcceptNotifications,
+  verifyTwilioSignature,
+  buildConversationRelayTwiml,
+  handleVoiceUtterance,
+  attachConversationRelayWs,
+} = require('./voiceBridge');
 
 const PUBLIC_DIR = path.resolve(__dirname, '..', 'public');
 const ADDRESS_PARSER_FILE = path.resolve(__dirname, 'addressParser.js');
@@ -61,6 +71,57 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
   });
 }
 
+function readRawBody(req, maxBytes = 65_536) {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        const err = new Error('İstek gövdesi çok büyük');
+        err.statusCode = 413;
+        reject(err);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      resolve(chunks.length === 0 ? '' : Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendXml(res, statusCode, xml) {
+  const body = String(xml || '');
+  res.writeHead(statusCode, {
+    'Content-Type': 'text/xml; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body, 'utf8'),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  res.end(body);
+}
+
+function parseFormEncoded(raw) {
+  const params = {};
+  const sp = new URLSearchParams(raw || '');
+  for (const [key, value] of sp.entries()) {
+    params[key] = value;
+  }
+  return params;
+}
+
+function resolvePublicBaseUrl(req) {
+  const envBase = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (envBase) return envBase;
+  const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : 'http';
+  const host = String(req.headers.host || '127.0.0.1').trim();
+  return `${proto}://${host}`;
+}
+
 function sendStaticFile(res, filePath) {
   fs.readFile(filePath, (err, data) => {
     if (err) {
@@ -75,7 +136,7 @@ function sendStaticFile(res, filePath) {
       'X-Frame-Options': 'SAMEORIGIN',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';",
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self';",
     });
     res.end(data);
   });
@@ -84,6 +145,19 @@ function sendStaticFile(res, filePath) {
 function createServer(options = {}) {
   const engine = options.engine || new DispatchEngine(options.engineOptions || {});
   const sseClients = new Set();
+  const voiceLogs = [];
+  const confirmationLogs = [];
+  const sessionStore = createSessionStore();
+  const twilioAuthToken =
+    options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '');
+  const voiceOptions = options.voiceOptions || {};
+  const outboundLimiter = createRateLimiter(
+    options.outboundRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 3 }
+  );
+  const unsubscribeConfirmations = attachDriverAcceptNotifications(engine, {
+    ...voiceOptions,
+    confirmationLogs,
+  });
 
   const unsubscribe = engine.subscribe((event) => {
     const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -124,6 +198,11 @@ function createServer(options = {}) {
             ? snap.jobs.filter((j) => j.status === 'OFFERED' || j.status === 'ACCEPTED').length
             : 0,
           activeSos: Number(snap.activeSosCount || 0),
+          voiceBridge: true,
+          geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+          twilioOutboundConfigured: Boolean(
+            process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
+          ),
         });
       }
 
@@ -212,6 +291,82 @@ function createServer(options = {}) {
         return sendJson(res, 201, { alert });
       }
 
+      if ((method === 'GET' || method === 'POST') && pathname === '/api/voice/twiml') {
+        let params = {};
+        if (method === 'POST') {
+          const rawBody = await readRawBody(req);
+          const contentType = String(req.headers['content-type'] || '').toLowerCase();
+          if (contentType.includes('application/x-www-form-urlencoded')) {
+            params = parseFormEncoded(rawBody);
+          } else if (rawBody.trim() && contentType.includes('application/json')) {
+            try {
+              params = JSON.parse(rawBody);
+            } catch (_) {
+              params = {};
+            }
+          }
+        }
+
+        const baseUrl = resolvePublicBaseUrl(req);
+        if (twilioAuthToken) {
+          const sig = String(req.headers['x-twilio-signature'] || '');
+          const fullUrl = `${baseUrl}${reqUrl.pathname}${reqUrl.search}`;
+          const valid = verifyTwilioSignature(twilioAuthToken, fullUrl, params, sig);
+          if (!valid) {
+            return sendJson(res, 403, { error: 'Geçersiz Twilio imzası' });
+          }
+        }
+
+        const wsUrl = baseUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:') + '/ws/conversation-relay';
+        const twiml = buildConversationRelayTwiml({ wsUrl, language: 'tr-TR' });
+        return sendXml(res, 200, twiml);
+      }
+
+      if (method === 'POST' && pathname === '/api/voice/simulate') {
+        const body = await readJsonBody(req);
+        const result = await handleVoiceUtterance({
+          engine,
+          utterance: body.utterance || '',
+          callerPhone: body.callerPhone || '',
+          callSid: body.callSid || '',
+          languageHint: body.language || '',
+          options: voiceOptions,
+          voiceLogs,
+          sessionStore,
+          confirmationLogs,
+        });
+        return sendJson(res, 200, result);
+      }
+
+      if (method === 'GET' && pathname === '/api/voice/logs') {
+        return sendJson(res, 200, { logs: voiceLogs.slice(0, 50) });
+      }
+
+      if (method === 'GET' && pathname === '/api/voice/confirmations') {
+        return sendJson(res, 200, { confirmations: confirmationLogs.slice(0, 50) });
+      }
+
+      if (method === 'POST' && pathname === '/api/voice/outbound-call') {
+        const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+          .split(',')[0]
+          .trim();
+        const rate = outboundLimiter(clientIp);
+        if (!rate.allowed) {
+          return sendJson(res, 429, {
+            error: `Çok fazla arama denemesi. ${rate.retryAfterSec} sn sonra tekrar deneyin.`,
+            retryAfterSec: rate.retryAfterSec,
+          });
+        }
+        const body = await readJsonBody(req);
+        const twimlUrl = `${resolvePublicBaseUrl(req)}/api/voice/twiml`;
+        const callResult = await triggerOutboundJudgeCall({
+          to: body.to || '',
+          twimlUrl,
+          options: voiceOptions,
+        });
+        return sendJson(res, 200, callResult);
+      }
+
       const sosResolveMatch = pathname.match(/^\/api\/sos\/([^/]+)\/resolve$/);
       if (method === 'POST' && sosResolveMatch) {
         const body = await readJsonBody(req);
@@ -246,9 +401,30 @@ function createServer(options = {}) {
     }
   });
 
+  const wsRelay = attachConversationRelayWs(server, engine, {
+    ...voiceOptions,
+    voiceLogs,
+    sessionStore,
+  });
+
+  const originalClose = server.close.bind(server);
+  server.close = (cb) => {
+    clearInterval(heartbeat);
+    wsRelay.closeAll();
+    for (const client of sseClients) {
+      try {
+        client.end();
+      } catch (_) {}
+    }
+    sseClients.clear();
+    return originalClose(cb);
+  };
+
   server.on('close', () => {
     clearInterval(heartbeat);
     unsubscribe();
+    unsubscribeConfirmations();
+    wsRelay.closeAll();
     for (const client of sseClients) {
       try {
         client.end();
