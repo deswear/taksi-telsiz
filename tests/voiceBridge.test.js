@@ -7,6 +7,7 @@ const net = require('node:net');
 
 const { createServer } = require('../src/server');
 const {
+  isValidE164,
   verifyTwilioSignature,
   extractDispatchIntent,
   parseWsFrames,
@@ -463,6 +464,140 @@ test('WebSocket interrupt (barge-in) acknowledges cleanly and subsequent prompt 
     assert.equal(messages[1].type, 'text');
     assert.equal(messages[1].last, true);
     assert.ok(messages[1].token.length > 10);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('isValidE164 and POST /api/voice/outbound-call enforce validation, dry-run, mock live call, and 429 rate limit', async () => {
+  assert.equal(isValidE164('+905551112233'), true);
+  assert.equal(isValidE164('+14155550199'), true);
+  assert.equal(isValidE164('05551112233'), false);
+  assert.equal(isValidE164('invalid'), false);
+
+  // Dry-run + 400 + 429
+  const { server: dryServer, baseUrl: dryUrl } = await startTestServer({
+    outboundRateLimit: { windowMs: 60_000, maxRequests: 2 },
+    voiceOptions: { twilioAccountSid: '', twilioAuthToken: '', twilioSmsFrom: '' },
+  });
+  try {
+    const badRes = await fetch(`${dryUrl}/api/voice/outbound-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '05551112233' }),
+    });
+    assert.equal(badRes.status, 400);
+
+    const dryRes = await fetch(`${dryUrl}/api/voice/outbound-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '+905551112233' }),
+    });
+    assert.equal(dryRes.status, 200);
+    const dryData = await dryRes.json();
+    assert.equal(dryData.initiated, false);
+    assert.equal(dryData.mode, 'dry-run');
+    assert.match(dryData.twimlUrl, /\/api\/voice\/twiml$/);
+
+    // 3rd call hits 429 (maxRequests=2 already consumed by bad+dry)
+    const rateRes = await fetch(`${dryUrl}/api/voice/outbound-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '+905551112233' }),
+    });
+    assert.equal(rateRes.status, 429);
+  } finally {
+    await new Promise((resolve) => dryServer.close(resolve));
+  }
+
+  // Mock live Twilio Calls API
+  const calls = [];
+  const mockFetch = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      async json() {
+        return { sid: 'CA-MOCK-LIVE-1' };
+      },
+    };
+  };
+  const { server: liveServer, baseUrl: liveUrl } = await startTestServer({
+    voiceOptions: {
+      twilioAccountSid: 'AC00000000000000000000000000000000',
+      twilioAuthToken: 'mock-auth-token',
+      twilioSmsFrom: '+15550009999',
+      fetchFn: mockFetch,
+    },
+  });
+  try {
+    const res = await fetch(`${liveUrl}/api/voice/outbound-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to: '+905551112233' }),
+    });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.initiated, true);
+    assert.equal(data.mode, 'live');
+    assert.equal(data.callSid, 'CA-MOCK-LIVE-1');
+    assert.equal(calls.length, 1);
+    assert.match(calls[0].url, /\/Calls\.json$/);
+    assert.match(calls[0].init.headers.Authorization, /^Basic /);
+  } finally {
+    await new Promise((resolve) => liveServer.close(resolve));
+  }
+});
+
+test('Voice dispatch and driver acceptance send Twilio WhatsApp/SMS confirmations with plate and map link', async () => {
+  const sentMessages = [];
+  const mockFetch = async (url, init) => {
+    sentMessages.push({ url, body: init.body });
+    return {
+      ok: true,
+      async json() {
+        return { sid: `SM-MOCK-${sentMessages.length}` };
+      },
+    };
+  };
+  const { server, engine, baseUrl } = await startTestServer({
+    voiceOptions: {
+      apiKey: '',
+      twilioAccountSid: 'AC00000000000000000000000000000000',
+      twilioAuthToken: 'mock-auth-token',
+      twilioWhatsappFrom: '+14155238886',
+      fetchFn: mockFetch,
+    },
+  });
+  try {
+    const simRes = await fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        utterance: 'Taksim İstiklal Caddesi No 42 önünden taksi lazım',
+        callerPhone: '+905551112233',
+        callSid: 'CA-CONFIRM-1',
+      }),
+    });
+    assert.equal(simRes.status, 200);
+    const simData = await simRes.json();
+    assert.ok(simData.confirmation);
+    assert.equal(simData.confirmation.sent, true);
+    assert.equal(simData.confirmation.channel, 'whatsapp');
+    assert.match(simData.confirmation.body, /https:\/\/www\.google\.com\/maps|https:\/\/maps\.google\.com/);
+    assert.ok(simData.confirmation.body.includes(simData.job.offeredDriverName));
+
+    // Trigger driver acceptance -> automatic second WhatsApp confirmation
+    engine.acceptJob(simData.job.id, simData.job.offeredDriverId);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(sentMessages.length, 2);
+    assert.match(sentMessages[0].url, /\/Messages\.json$/);
+    assert.match(sentMessages[0].body, /whatsapp%3A%2B905551112233/);
+    assert.match(sentMessages[1].url, /\/Messages\.json$/);
+
+    const confData = await (await fetch(`${baseUrl}/api/voice/confirmations`)).json();
+    assert.equal(confData.confirmations.length, 2);
+    assert.match(confData.confirmations[0].body, /kabul etti/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

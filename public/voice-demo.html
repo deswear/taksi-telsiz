@@ -85,7 +85,18 @@
         </div>
         <p id="replyText" class="reply-text"></p>
         <pre id="resultJson"></pre>
+        <div id="confirmBox" class="confirm-block" hidden>
+          <div class="confirm-title" id="confirmTitle">SMS / WhatsApp Onay Önizlemesi</div>
+          <p class="confirm-body" id="confirmBody"></p>
+        </div>
       </div>
+
+      <h2 class="section-spacer">3. Jüri Canlı Arama Testi (Beni Ara / Outbound Call)</h2>
+      <form id="outboundForm" class="outbound-row">
+        <input id="outboundPhone" type="text" placeholder="+905551112233" value="+905551112233" required />
+        <button id="outboundBtn" type="submit" class="btn-primary">Beni Ara</button>
+      </form>
+      <p id="outboundStatus" class="status-line">Twilio kimliği yoksa dry-run doğrulama döner (10 dk'da 3 çağrı limiti).</p>
     </section>
 
     <section>

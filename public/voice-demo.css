@@ -184,3 +184,23 @@ pre {
 .feed-head.sos { color: var(--sos); }
 .feed-meta { color: var(--muted); font-size: 0.78rem; font-family: var(--mono); }
 .muted { color: var(--muted); font-size: 0.83rem; }
+
+.confirm-block {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.confirm-title { font-size: 0.78rem; font-weight: 700; font-family: var(--mono); color: var(--ok); }
+.confirm-body { margin: 4px 0 0; font-size: 0.85rem; color: var(--ink); word-break: break-word; }
+
+.section-spacer { margin-top: 28px; }
+
+.outbound-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.outbound-row input[type="text"] { flex: 1; }

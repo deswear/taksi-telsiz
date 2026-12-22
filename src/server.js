@@ -7,6 +7,9 @@ const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
 const {
   createSessionStore,
+  createRateLimiter,
+  triggerOutboundJudgeCall,
+  attachDriverAcceptNotifications,
   verifyTwilioSignature,
   buildConversationRelayTwiml,
   handleVoiceUtterance,
@@ -143,10 +146,18 @@ function createServer(options = {}) {
   const engine = options.engine || new DispatchEngine(options.engineOptions || {});
   const sseClients = new Set();
   const voiceLogs = [];
+  const confirmationLogs = [];
   const sessionStore = createSessionStore();
   const twilioAuthToken =
     options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '');
   const voiceOptions = options.voiceOptions || {};
+  const outboundLimiter = createRateLimiter(
+    options.outboundRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 3 }
+  );
+  const unsubscribeConfirmations = attachDriverAcceptNotifications(engine, {
+    ...voiceOptions,
+    confirmationLogs,
+  });
 
   const unsubscribe = engine.subscribe((event) => {
     const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -189,6 +200,9 @@ function createServer(options = {}) {
           activeSos: Number(snap.activeSosCount || 0),
           voiceBridge: true,
           geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
+          twilioOutboundConfigured: Boolean(
+            process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
+          ),
         });
       }
 
@@ -319,12 +333,38 @@ function createServer(options = {}) {
           options: voiceOptions,
           voiceLogs,
           sessionStore,
+          confirmationLogs,
         });
         return sendJson(res, 200, result);
       }
 
       if (method === 'GET' && pathname === '/api/voice/logs') {
         return sendJson(res, 200, { logs: voiceLogs.slice(0, 50) });
+      }
+
+      if (method === 'GET' && pathname === '/api/voice/confirmations') {
+        return sendJson(res, 200, { confirmations: confirmationLogs.slice(0, 50) });
+      }
+
+      if (method === 'POST' && pathname === '/api/voice/outbound-call') {
+        const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
+          .split(',')[0]
+          .trim();
+        const rate = outboundLimiter(clientIp);
+        if (!rate.allowed) {
+          return sendJson(res, 429, {
+            error: `Çok fazla arama denemesi. ${rate.retryAfterSec} sn sonra tekrar deneyin.`,
+            retryAfterSec: rate.retryAfterSec,
+          });
+        }
+        const body = await readJsonBody(req);
+        const twimlUrl = `${resolvePublicBaseUrl(req)}/api/voice/twiml`;
+        const callResult = await triggerOutboundJudgeCall({
+          to: body.to || '',
+          twimlUrl,
+          options: voiceOptions,
+        });
+        return sendJson(res, 200, callResult);
       }
 
       const sosResolveMatch = pathname.match(/^\/api\/sos\/([^/]+)\/resolve$/);
@@ -383,6 +423,7 @@ function createServer(options = {}) {
   server.on('close', () => {
     clearInterval(heartbeat);
     unsubscribe();
+    unsubscribeConfirmations();
     wsRelay.closeAll();
     for (const client of sseClients) {
       try {

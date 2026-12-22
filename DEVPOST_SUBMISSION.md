@@ -18,6 +18,8 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 - **Structured intent extraction with Gemini:** `gemini-2.5-flash` extracts `intent` (`dispatch`, `sos`, `clarify`, `cancel`), `address`, `urgency`, `landmark`, and a short spoken reply in JSON mode — with an automatic deterministic fallback parser if the LLM times out or returns malformed output.
 - **Fair FIFO or Nearest-Vehicle Dispatch:** Normal pickups go through `DURAKTAYIM -> BOS` FIFO station order with a 10-second auto-offer timeout and automatic handoff to the next driver.
 - **Instant Emergency SOS:** Pressing DTMF `9` or speaking an emergency phrase (accident, earthquake, injury, help) switches dispatch mode to `nearest`, opens a live SOS alert with nearest-peer distances, and pushes it over SSE to all active driver and dispatcher screens.
+- **Automated SMS / WhatsApp Confirmations (Twilio Messaging):** On call dispatch and again when a driver accepts (`job_updated: ACCEPTED`), the passenger receives a confirmation containing the driver's plate and a live Google Maps link (clean dry-run preview when Twilio messaging env vars are unset).
+- **One-Click Judge Outbound Call ("Call My Phone"):** `/voice-demo.html` includes a rate-limited (`3 / 10 min per IP`) outbound trigger (`POST /api/voice/outbound-call`) so judges can dial themselves from the browser and test the full ConversationRelay flow.
 - **No-Phone Judge Simulator:** `/voice-demo.html` lets judges test Turkish, English, and SOS call flows live against the same engine and watch the SSE event stream update in real time.
 
 ### How We Built It
@@ -55,6 +57,6 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 
 ## Connecting a Real Twilio Phone Number (3 Steps)
 
-1. Deploy this repository (for example via [render.yaml](render.yaml)) and set environment variables: `PUBLIC_BASE_URL` (`https://<your-service>.onrender.com`), `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, and `TWILIO_AUTH_TOKEN`.
+1. Deploy this repository (for example via [render.yaml](render.yaml)) and set environment variables: `PUBLIC_BASE_URL` (`https://<your-service>.onrender.com`), `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `TWILIO_AUTH_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`, and optional `TWILIO_WHATSAPP_FROM`.
 2. In the Twilio Console, open your voice-enabled phone number and set **A Call Comes In (Webhook)** to `POST https://<your-service>.onrender.com/api/voice/twiml`.
 3. Call the Twilio number. Twilio opens `wss://<your-service>.onrender.com/ws/conversation-relay`, streams transcripts to Gemini, and pushes live jobs and SOS alerts to `/` and `/voice-demo.html`.

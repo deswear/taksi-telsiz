@@ -20,6 +20,13 @@
   const metaLatency = document.getElementById('metaLatency');
   const replyText = document.getElementById('replyText');
   const resultJson = document.getElementById('resultJson');
+  const confirmBox = document.getElementById('confirmBox');
+  const confirmTitle = document.getElementById('confirmTitle');
+  const confirmBody = document.getElementById('confirmBody');
+  const outboundForm = document.getElementById('outboundForm');
+  const outboundPhone = document.getElementById('outboundPhone');
+  const outboundBtn = document.getElementById('outboundBtn');
+  const outboundStatus = document.getElementById('outboundStatus');
   const sseStatus = document.getElementById('sseStatus');
   const eventFeed = document.getElementById('eventFeed');
   const wsLog = document.getElementById('wsLog');
@@ -98,6 +105,14 @@
     }
     replyText.textContent = data.replyText || '';
     speakIfEnabled(data.replyText || '', data.language || 'tr');
+    if (data.confirmation && data.confirmation.body) {
+      confirmBox.hidden = false;
+      confirmTitle.textContent =
+        `${data.confirmation.channel.toUpperCase()} Onay · ${data.confirmation.mode} (${data.confirmation.to})`;
+      confirmBody.textContent = data.confirmation.body;
+    } else {
+      confirmBox.hidden = true;
+    }
     resultJson.textContent = JSON.stringify(
       {
         callSid: data.callSid,
@@ -253,6 +268,35 @@
     ev.preventDefault();
     submitUtterance(utteranceInput.value, callerPhoneInput.value);
   });
+
+  if (outboundForm) {
+    outboundForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const phone = outboundPhone.value.trim();
+      outboundBtn.disabled = true;
+      setStatus(outboundStatus, 'Arama başlatılıyor...', '');
+      try {
+        const resp = await fetch('/api/voice/outbound-call', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ to: phone }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.error || `HTTP ${resp.status}`);
+        }
+        if (data.mode === 'live') {
+          setStatus(outboundStatus, `Canlı arama başlatıldı (CallSid: ${data.callSid})`, 'ok');
+        } else {
+          setStatus(outboundStatus, `Dry-run onaylandı (${data.to} → ${data.twimlUrl})`, 'ok');
+        }
+      } catch (err) {
+        setStatus(outboundStatus, `Hata: ${err.message}`, 'sos');
+      } finally {
+        outboundBtn.disabled = false;
+      }
+    });
+  }
 
   dtmf9Btn.addEventListener('click', async () => {
     if (wsModeToggle.checked) {

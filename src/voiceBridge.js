@@ -7,8 +7,270 @@ const { parseAddressInput, isValidLatLng } = require('./addressParser');
 const WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const MAX_WS_FRAME_BYTES = 65_536;
 const MAX_VOICE_LOGS = 50;
+const MAX_CONFIRMATION_LOGS = 50;
 const MAX_CALL_SESSIONS = 200;
 const MAX_HISTORY_TURNS = 12;
+const E164_RE = /^\+[1-9]\d{7,14}$/;
+
+function isValidE164(phone) {
+  return typeof phone === 'string' && E164_RE.test(phone.trim());
+}
+
+function createRateLimiter({ windowMs = 10 * 60 * 1000, maxRequests = 3 } = {}) {
+  const hits = new Map();
+  return function checkLimit(key, now = Date.now()) {
+    const id = String(key || 'unknown');
+    const cutoff = now - windowMs;
+    const prev = (hits.get(id) || []).filter((ts) => ts > cutoff);
+    if (prev.length >= maxRequests) {
+      hits.set(id, prev);
+      const retryAfterSec = Math.max(1, Math.ceil((prev[0] + windowMs - now) / 1000));
+      return { allowed: false, remaining: 0, retryAfterSec };
+    }
+    prev.push(now);
+    hits.set(id, prev);
+    if (hits.size > 500) {
+      const oldestKey = hits.keys().next().value;
+      if (oldestKey !== undefined) hits.delete(oldestKey);
+    }
+    return { allowed: true, remaining: Math.max(0, maxRequests - prev.length), retryAfterSec: 0 };
+  };
+}
+
+function recordConfirmationLog(confirmationLogs, entry) {
+  if (!Array.isArray(confirmationLogs)) return;
+  confirmationLogs.unshift(entry);
+  if (confirmationLogs.length > MAX_CONFIRMATION_LOGS) {
+    confirmationLogs.length = MAX_CONFIRMATION_LOGS;
+  }
+}
+
+function buildConfirmationMessage(job, eventKind = 'offered', language = 'tr') {
+  const driver =
+    eventKind === 'accepted'
+      ? (job.assignedDriverName || job.offeredDriverName || 'Taksi')
+      : (job.offeredDriverName || 'Sıradaki araç');
+  const mapUrl =
+    (job.parsedAddress && job.parsedAddress.maps && job.parsedAddress.maps.google) ||
+    `https://maps.google.com/?q=${encodeURIComponent(job.customerText || '')}`;
+
+  if (language === 'en') {
+    if (eventKind === 'accepted') {
+      return `TaksiTelsiz Confirmed: ${driver} accepted your pickup at ${job.customerText}. Map: ${mapUrl}`;
+    }
+    return `TaksiTelsiz Request (${job.id}): ${driver} was offered your pickup at ${job.customerText}. Map: ${mapUrl}`;
+  }
+
+  if (eventKind === 'accepted') {
+    return `TaksiTelsiz Onayı: ${driver} ${job.customerText} talebinizi kabul etti ve yola çıktı. Harita: ${mapUrl}`;
+  }
+  return `TaksiTelsiz Çağrısı (${job.id}): ${job.customerText} için ${driver} aracına iş iletildi. Harita: ${mapUrl}`;
+}
+
+async function sendTwilioConfirmation({ to, body, channel = 'sms', options = {}, confirmationLogs = null }) {
+  const normalizedTo = String(to || '').trim();
+  const normalizedChannel = channel === 'whatsapp' ? 'whatsapp' : 'sms';
+  const safeBody = String(body || '').trim().slice(0, 1000);
+
+  if (!isValidE164(normalizedTo)) {
+    const errRes = {
+      sent: false,
+      mode: 'skipped',
+      channel: normalizedChannel,
+      to: normalizedTo,
+      body: safeBody,
+      error: 'Geçersiz E.164 telefon numarası',
+      createdAt: Date.now(),
+    };
+    recordConfirmationLog(confirmationLogs, errRes);
+    return errRes;
+  }
+
+  const accountSid = options.twilioAccountSid !== undefined ? options.twilioAccountSid : process.env.TWILIO_ACCOUNT_SID;
+  const authToken = options.twilioAuthToken !== undefined ? options.twilioAuthToken : process.env.TWILIO_AUTH_TOKEN;
+  const fromRaw =
+    normalizedChannel === 'whatsapp'
+      ? (options.twilioWhatsappFrom !== undefined ? options.twilioWhatsappFrom : process.env.TWILIO_WHATSAPP_FROM)
+      : (options.twilioSmsFrom !== undefined ? options.twilioSmsFrom : process.env.TWILIO_PHONE_NUMBER);
+  const fetchFn = options.fetchFn || globalThis.fetch;
+
+  if (!accountSid || !authToken || !fromRaw || typeof fetchFn !== 'function') {
+    const dryRes = {
+      sent: false,
+      mode: 'dry-run',
+      channel: normalizedChannel,
+      to: normalizedTo,
+      body: safeBody,
+      createdAt: Date.now(),
+    };
+    recordConfirmationLog(confirmationLogs, dryRes);
+    return dryRes;
+  }
+
+  const formatAddr = (addr) => {
+    const clean = String(addr).trim();
+    if (normalizedChannel === 'whatsapp') {
+      return clean.startsWith('whatsapp:') ? clean : `whatsapp:${clean}`;
+    }
+    return clean;
+  };
+
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Messages.json`;
+  const basicAuth = Buffer.from(`${accountSid}:${authToken}`, 'utf8').toString('base64');
+  const form = new URLSearchParams({
+    To: formatAddr(normalizedTo),
+    From: formatAddr(fromRaw),
+    Body: safeBody,
+  }).toString();
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  try {
+    const resp = await fetchFn(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+      signal: controller.signal,
+    });
+    const data = resp && typeof resp.json === 'function' ? await resp.json() : {};
+    if (!resp || !resp.ok) {
+      const failRes = {
+        sent: false,
+        mode: 'error',
+        channel: normalizedChannel,
+        to: normalizedTo,
+        body: safeBody,
+        error: (data && data.message) || `Twilio HTTP ${resp ? resp.status : 'error'}`,
+        createdAt: Date.now(),
+      };
+      recordConfirmationLog(confirmationLogs, failRes);
+      return failRes;
+    }
+    const okRes = {
+      sent: true,
+      mode: 'live',
+      sid: data.sid || '',
+      channel: normalizedChannel,
+      to: normalizedTo,
+      body: safeBody,
+      createdAt: Date.now(),
+    };
+    recordConfirmationLog(confirmationLogs, okRes);
+    return okRes;
+  } catch (err) {
+    const errRes = {
+      sent: false,
+      mode: 'error',
+      channel: normalizedChannel,
+      to: normalizedTo,
+      body: safeBody,
+      error: err && err.message ? err.message : 'Twilio mesaj hatası',
+      createdAt: Date.now(),
+    };
+    recordConfirmationLog(confirmationLogs, errRes);
+    return errRes;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function triggerOutboundJudgeCall({ to, twimlUrl, options = {} }) {
+  const normalizedTo = String(to || '').trim();
+  if (!isValidE164(normalizedTo)) {
+    const err = new Error('Geçerli bir uluslararası telefon numarası girin (ör. +905551112233)');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const accountSid = options.twilioAccountSid !== undefined ? options.twilioAccountSid : process.env.TWILIO_ACCOUNT_SID;
+  const authToken = options.twilioAuthToken !== undefined ? options.twilioAuthToken : process.env.TWILIO_AUTH_TOKEN;
+  const fromNumber = options.twilioSmsFrom !== undefined ? options.twilioSmsFrom : process.env.TWILIO_PHONE_NUMBER;
+  const fetchFn = options.fetchFn || globalThis.fetch;
+
+  if (!accountSid || !authToken || !fromNumber || typeof fetchFn !== 'function') {
+    return {
+      initiated: false,
+      mode: 'dry-run',
+      to: normalizedTo,
+      twimlUrl,
+      message:
+        'Twilio outbound kimlik bilgileri tanımlı değil; dry-run modunda arama isteği doğrulandı. Canlı arama için TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN ve TWILIO_PHONE_NUMBER ekleyin.',
+    };
+  }
+
+  const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Calls.json`;
+  const basicAuth = Buffer.from(`${accountSid}:${authToken}`, 'utf8').toString('base64');
+  const form = new URLSearchParams({
+    To: normalizedTo,
+    From: fromNumber,
+    Url: twimlUrl,
+  }).toString();
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6_000);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  try {
+    const resp = await fetchFn(url, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+      signal: controller.signal,
+    });
+    const data = resp && typeof resp.json === 'function' ? await resp.json() : {};
+    if (!resp || !resp.ok) {
+      const err = new Error((data && data.message) || `Twilio HTTP ${resp ? resp.status : 'error'}`);
+      err.statusCode = 502;
+      throw err;
+    }
+    return {
+      initiated: true,
+      mode: 'live',
+      callSid: data.sid || '',
+      to: normalizedTo,
+      twimlUrl,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function attachDriverAcceptNotifications(engine, options = {}) {
+  const confirmationLogs = Array.isArray(options.confirmationLogs) ? options.confirmationLogs : [];
+  const notifiedJobs = new Set();
+
+  return engine.subscribe((event) => {
+    if (!event || (event.type !== 'job_accepted' && event.type !== 'job_updated') || !event.payload) return;
+    const job = event.payload;
+    if (job.status !== 'ACCEPTED') return;
+    if (!String(job.source || '').startsWith('twilio-voice')) return;
+    if (!isValidE164(job.customerPhone)) return;
+    if (notifiedJobs.has(job.id)) return;
+    notifiedJobs.add(job.id);
+    if (notifiedJobs.size > 500) {
+      const oldest = notifiedJobs.values().next().value;
+      if (oldest !== undefined) notifiedJobs.delete(oldest);
+    }
+
+    const channel = options.twilioWhatsappFrom || process.env.TWILIO_WHATSAPP_FROM ? 'whatsapp' : 'sms';
+    const body = buildConfirmationMessage(job, 'accepted', 'tr');
+    sendTwilioConfirmation({
+      to: job.customerPhone,
+      body,
+      channel,
+      options,
+      confirmationLogs,
+    }).catch(() => {});
+  });
+}
 
 const EMERGENCY_RE =
   /\b(acil|ambulans|kaza|deprem|yaral[ıi]|yard[ıi]m|yang[ıi]n|bay[ıi]ld[ıi]|sald[ıi]r[ıi]|sos|imdat|emergency|accident|earthquake|injured|help|ambulance|fire|urgent|crash|danger)\b/i;
@@ -471,6 +733,7 @@ async function handleVoiceUtterance({
   options = {},
   voiceLogs = null,
   sessionStore = null,
+  confirmationLogs = null,
 }) {
   const tStart = performance.now();
   const safeUtterance = String(utterance || '').trim().slice(0, 500);
@@ -571,6 +834,19 @@ async function handleVoiceUtterance({
   pushSessionHistory(session, 'user', safeUtterance);
   pushSessionHistory(session, 'assistant', replyText);
 
+  let confirmation = null;
+  if (job && isValidE164(safeCallerPhone)) {
+    const channel = options.twilioWhatsappFrom || process.env.TWILIO_WHATSAPP_FROM ? 'whatsapp' : 'sms';
+    const body = buildConfirmationMessage(job, 'offered', language);
+    confirmation = await sendTwilioConfirmation({
+      to: safeCallerPhone,
+      body,
+      channel,
+      options,
+      confirmationLogs,
+    });
+  }
+
   const totalMs = Math.round((performance.now() - tStart) * 100) / 100;
   const result = {
     callSid: safeCallSid,
@@ -592,6 +868,7 @@ async function handleVoiceUtterance({
       totalMs,
     },
     replyText,
+    confirmation,
     job,
     sosAlert,
     createdAt: Date.now(),
@@ -891,6 +1168,12 @@ function attachConversationRelayWs(server, engine, options = {}) {
 
 module.exports = {
   escapeXml,
+  isValidE164,
+  createRateLimiter,
+  buildConfirmationMessage,
+  sendTwilioConfirmation,
+  triggerOutboundJudgeCall,
+  attachDriverAcceptNotifications,
   createSessionStore,
   verifyTwilioSignature,
   buildConversationRelayTwiml,
