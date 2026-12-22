@@ -3,7 +3,11 @@
 **Track:** Track 1 — Voice AI Agent / Utility Hotline  
 **Project Name:** TaksiTelsiz Voice Dispatch  
 **Tagline:** Real-time Turkish/English taxi dispatch and silent-SOS hotline built on Twilio ConversationRelay, Google Gemini, and zero-dependency Node.js SSE.  
-**Deadline:** January 25, 2027 (5:00 PM PT)
+**Deadline:** January 25, 2027 (5:00 PM PT)  
+**Live Deployment (Google Cloud Run):**
+- Cockpit / PWA: https://taksi-telsiz-382722681382.europe-west1.run.app/
+- Interactive Voice AI Judge Simulator: https://taksi-telsiz-382722681382.europe-west1.run.app/voice-demo.html
+- Twilio Voice Webhook: `POST https://taksi-telsiz-382722681382.europe-west1.run.app/api/voice/twiml`
 
 ---
 
@@ -57,6 +61,6 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 
 ## Connecting a Real Twilio Phone Number (3 Steps)
 
-1. Deploy this repository (for example via [render.yaml](render.yaml)) and set environment variables: `PUBLIC_BASE_URL` (`https://<your-service>.onrender.com`), `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`, `TWILIO_AUTH_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`, and optional `TWILIO_WHATSAPP_FROM`.
-2. In the Twilio Console, open your voice-enabled phone number and set **A Call Comes In (Webhook)** to `POST https://<your-service>.onrender.com/api/voice/twiml`.
-3. Call the Twilio number. Twilio opens `wss://<your-service>.onrender.com/ws/conversation-relay`, streams transcripts to Gemini, and pushes live jobs and SOS alerts to `/` and `/voice-demo.html`.
+1. Live instance is already deployed on Google Cloud Run (`https://taksi-telsiz-382722681382.europe-west1.run.app`) with `PUBLIC_BASE_URL` and `GEMINI_MODEL=gemini-2.5-flash` configured. Add secrets (`GEMINI_API_KEY`, `TWILIO_AUTH_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`, and optional `TWILIO_WHATSAPP_FROM`) in Cloud Run or deploy your own via [render.yaml](render.yaml).
+2. In the Twilio Console, open your voice-enabled phone number and set **A Call Comes In (Webhook)** to `POST https://taksi-telsiz-382722681382.europe-west1.run.app/api/voice/twiml`.
+3. Call the Twilio number (or use `/voice-demo.html` **Call My Phone**). Twilio opens `wss://taksi-telsiz-382722681382.europe-west1.run.app/ws/conversation-relay`, streams transcripts to Gemini, and pushes live jobs and SOS alerts to `/` and `/voice-demo.html`.
