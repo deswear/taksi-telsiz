@@ -96,11 +96,14 @@ test('POST /api/voice/twiml returns valid ConversationRelay XML and enforces Twi
     assert.match(okRes.headers.get('content-type') || '', /text\/xml/);
     const xml = await okRes.text();
     assert.match(xml, /<Response>/);
-    assert.match(xml, /<ConversationRelay /);
+    assert.match(xml, /<ConversationRelay [^>]*interruptible="true">/);
     assert.match(xml, /\/ws\/conversation-relay/);
     assert.match(xml, /language="tr-TR"/);
+    assert.match(xml, /<Language code="tr-TR" ttsProvider="Google" transcriptionProvider="Deepgram" \/>/);
     assert.match(xml, /<Language code="en-US" ttsProvider="Google" transcriptionProvider="Deepgram" \/>/);
     assert.match(xml, /<\/ConversationRelay>/);
+    // Strict XML check: opening ConversationRelay tag must close with '>' before child <Language
+    assert.doesNotMatch(xml, /interruptible="true"\s+<Language/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -732,7 +735,7 @@ test('ConversationRelay WS multi-turn Gemini mock E2E: clarify -> barge-in -> TR
       model: 'gemini-3.8-flash',
       twilioAccountSid: 'AC00000000000000000000000000000000',
       twilioAuthToken: 'mock-auth-token',
-      twilioSmsFrom: '+17372508034',
+      twilioSmsFrom: '+14155550100',
       fetchFn: mockFetch,
     },
   });
@@ -768,7 +771,7 @@ test('ConversationRelay WS multi-turn Gemini mock E2E: clarify -> barge-in -> TR
           if (endIdx === -1) return;
           upgraded = true;
           recvBuf = recvBuf.subarray(endIdx + 4);
-          sendObj({ type: 'setup', callSid: 'CA-E2E-1', from: '+905304466939', to: '+17372508034' });
+          sendObj({ type: 'setup', callSid: 'CA-E2E-1', from: '+905550001122', to: '+14155550100' });
           sendObj({ type: 'prompt', voicePrompt: 'Bana hemen bir taksi lazım' });
         }
         const parsed = parseWsFrames(recvBuf);

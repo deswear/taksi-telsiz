@@ -397,7 +397,7 @@ function buildConversationRelayTwiml({
   const safeLang = escapeXml(language);
   const safeSecondary = secondaryLanguage ? escapeXml(secondaryLanguage) : '';
   const langChildren = safeSecondary && safeSecondary !== safeLang
-    ? `\n      <Language code="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" />\n` +
+    ? `>\n      <Language code="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" />\n` +
       `      <Language code="${safeSecondary}" ttsProvider="Google" transcriptionProvider="Deepgram" />\n    </ConversationRelay>`
     : '></ConversationRelay>';
 
