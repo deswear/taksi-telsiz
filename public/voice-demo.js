@@ -270,7 +270,10 @@
       if (Number.isFinite(d.lat) && Number.isFinite(d.lng)) points.push({ lat: d.lat, lng: d.lng });
     });
     activeJobs.forEach((j) => {
-      if (Number.isFinite(j.lat) && Number.isFinite(j.lng)) points.push({ lat: j.lat, lng: j.lng });
+      const pc = j.pickupCoords && Number.isFinite(j.pickupCoords.lat) && Number.isFinite(j.pickupCoords.lng)
+        ? j.pickupCoords
+        : (Number.isFinite(j.lat) && Number.isFinite(j.lng) ? { lat: j.lat, lng: j.lng } : null);
+      if (pc) points.push({ lat: pc.lat, lng: pc.lng });
     });
     activeAlerts.forEach((a) => {
       if (Number.isFinite(a.lat) && Number.isFinite(a.lng)) points.push({ lat: a.lat, lng: a.lng });
@@ -314,8 +317,11 @@
 
     // Active job pickup pins & route lines to matched driver
     activeJobs.slice(0, 6).forEach((job) => {
-      if (!Number.isFinite(job.lat) || !Number.isFinite(job.lng)) return;
-      const pPos = project(job.lat, job.lng);
+      const pc = job.pickupCoords && Number.isFinite(job.pickupCoords.lat) && Number.isFinite(job.pickupCoords.lng)
+        ? job.pickupCoords
+        : (Number.isFinite(job.lat) && Number.isFinite(job.lng) ? { lat: job.lat, lng: job.lng } : null);
+      if (!pc) return;
+      const pPos = project(pc.lat, pc.lng);
       const targetDriverId = job.assignedDriverId || job.offeredDriverId;
       const drv = drivers.find((d) => d.id === targetDriverId);
       const isSos = job.source === 'twilio-voice-sos';
@@ -389,7 +395,7 @@
 
   function prependFeedItem(title, detail, isSos) {
     if (!hasRealEvent) {
-      eventFeed.innerHTML = '';
+      eventFeed.replaceChildren();
       hasRealEvent = true;
     }
 
@@ -799,33 +805,39 @@
       fleetState.drivers = upsertById(fleetState.drivers, driver);
       renderRadar();
     });
-    es.addEventListener('job_created', (ev) => {
+    const handleJobOffered = (ev) => {
       const job = (JSON.parse(ev.data) || {}).payload || {};
       fleetState.jobs = upsertById(fleetState.jobs, job);
       renderRadar();
-      const label = job.source === 'twilio-voice-sos' ? `SOS JOB · ${job.id}` : `NEW JOB · ${job.id}`;
+      const label = job.source === 'twilio-voice-sos' ? `SOS OFFERED · ${job.id}` : `OFFERED · ${job.id}`;
       prependFeedItem(
         label,
         `${job.customerText} | mode=${job.selectionMode} | driver=${job.offeredDriverName || 'Dispatcher'}`,
         job.source === 'twilio-voice-sos'
       );
-    });
+    };
+    const handleJobStateChange = (prefix) => (ev) => {
+      const job = (JSON.parse(ev.data) || {}).payload || {};
+      fleetState.jobs = upsertById(fleetState.jobs, job);
+      renderRadar();
+      prependFeedItem(
+        `${prefix} · ${job.id} (${job.status || '-'})`,
+        `Offered: ${job.offeredDriverName || '-'} | Assigned: ${job.assignedDriverName || '-'}`,
+        false
+      );
+    };
+    es.addEventListener('job_offered', handleJobOffered);
+    es.addEventListener('job_created', handleJobOffered);
     es.addEventListener('job_accepted', (ev) => {
       const job = (JSON.parse(ev.data) || {}).payload || {};
       fleetState.jobs = upsertById(fleetState.jobs, job);
       renderRadar();
       prependFeedItem(`ACCEPTED · ${job.id}`, `Driver: ${job.assignedDriverName || job.offeredDriverName || '-'}`, false);
     });
-    es.addEventListener('job_updated', (ev) => {
-      const job = (JSON.parse(ev.data) || {}).payload || {};
-      fleetState.jobs = upsertById(fleetState.jobs, job);
-      renderRadar();
-      prependFeedItem(
-        `UPDATED · ${job.id} (${job.status})`,
-        `Offered: ${job.offeredDriverName || '-'} | Assigned: ${job.assignedDriverName || '-'}`,
-        false
-      );
-    });
+    es.addEventListener('job_updated', handleJobStateChange('UPDATED'));
+    es.addEventListener('job_unassigned', handleJobStateChange('UNASSIGNED'));
+    es.addEventListener('job_completed', handleJobStateChange('COMPLETED'));
+    es.addEventListener('job_cancelled', handleJobStateChange('CANCELLED'));
     es.addEventListener('sos_triggered', (ev) => {
       const alert = (JSON.parse(ev.data) || {}).payload || {};
       fleetState.sosAlerts = upsertById(fleetState.sosAlerts, alert);
