@@ -1,0 +1,76 @@
+{
+  "brand": "TaksiTelsiz Fleet Partner",
+  "networks": [
+    {
+      "name": "taksi_fleet",
+      "front_man": "fleet_coordinator",
+      "hocon": "./taksi_fleet.network.json",
+      "description": "Read-only partner network exposing live simulated Istanbul taxi fleet availability for evacuation coordination.",
+      "tags": [
+        "agentified-website",
+        "dispatch",
+        "partner-fleet"
+      ],
+      "sample_queries": [
+        "Which vehicles are currently available (DURAKTAYIM or BOS) in the TaksiTelsiz fleet?",
+        "How many drivers are on duty right now?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://afet-telsiz-adk-382722681382.europe-west1.run.app"
+  ],
+  "peer_policy": {
+    "mode": "allowlist",
+    "deny_origins": [],
+    "note": "Read-only fleet availability shared with AfetTelsiz / EvacDispatch ADK."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "taksi_fleet",
+    "front_man": "fleet_coordinator",
+    "available": false,
+    "reason": "Read-only cross-site partner exposed via Open Agentic Web action bridge."
+  },
+  "theme": {
+    "primary": "#111827"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "taksi_fleet",
+        "front_man": "fleet_coordinator",
+        "aliases": [
+          "taksi_fleet",
+          "fleet_coordinator"
+        ],
+        "url": "taksi_fleet"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_fleet_availability"
+    ]
+  }
+}

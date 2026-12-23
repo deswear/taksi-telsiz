@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "taksi_fleet"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

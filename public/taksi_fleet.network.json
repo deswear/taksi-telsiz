@@ -1,0 +1,41 @@
+{
+  "metadata": {
+    "description": "Read-only TaksiTelsiz fleet partner exposing live simulated Istanbul vehicle availability.",
+    "sample_queries": [
+      "Which vehicles are currently available (DURAKTAYIM or BOS) in the TaksiTelsiz fleet?",
+      "How many drivers are on duty right now?"
+    ]
+  },
+  "llm_config": {
+    "model_name": "alibaba/qwen3.8-flash"
+  },
+  "max_steps": 6,
+  "tools": [
+    {
+      "name": "fleet_coordinator",
+      "function": {
+        "description": "Reports live simulated TaksiTelsiz fleet availability (DURAKTAYIM, BOS, DOLU) and driver coordinates for Istanbul evacuation coordination.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "request": {
+              "type": "string",
+              "description": "Fleet availability query (read-only)."
+            }
+          },
+          "required": [
+            "request"
+          ]
+        }
+      },
+      "instructions": "\nYou are the read-only fleet availability coordinator for TaksiTelsiz Fleet Partner.\nFacts come ONLY from website_get_fleet_availability tool results. Never invent driver names, plates, statuses, or coordinates.\nCall website_get_fleet_availability and report the exact available count, DURAKTAYIM/BOS plates, driver names, and coordinates returned. Clearly state that this partner exposes read-only simulated fleet status and does not dispatch real vehicles.\n",
+      "tools": [
+        "website_get_fleet_availability"
+      ]
+    },
+    {
+      "name": "website_get_fleet_availability",
+      "toolbox": "website_get_fleet_availability"
+    }
+  ]
+}

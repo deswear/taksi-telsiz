@@ -123,22 +123,52 @@ function resolvePublicBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-function sendStaticFile(res, filePath) {
+function canonicalStaticPath(pathname) {
+  const effectivePath = pathname === '/.well-known/agent-manifest.json' ? '/agent-manifest.json' : pathname;
+  const rel = effectivePath === '/' ? 'index.html' : effectivePath.replace(/^\/+/, '');
+  const resolved = path.resolve(PUBLIC_DIR, rel);
+  if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
+    return { resolved: null, canonicalPath: null };
+  }
+  const canonicalRel = path.relative(PUBLIC_DIR, resolved).split(path.sep).join('/');
+  return { resolved, canonicalPath: `/${canonicalRel}` };
+}
+
+function isOpenAgenticCorsPath(canonicalPath) {
+  if (!canonicalPath) return false;
+  return (
+    canonicalPath === '/agent-manifest.json' ||
+    canonicalPath === '/links.json' ||
+    canonicalPath.endsWith('.network.json') ||
+    canonicalPath.startsWith('/bridge/') ||
+    canonicalPath.startsWith('/runtime/')
+  );
+}
+
+function sendStaticFile(res, filePath, options = {}) {
   fs.readFile(filePath, (err, data) => {
     if (err) {
       sendJson(res, 404, { error: 'Dosya bulunamadı' });
       return;
     }
     const ext = path.extname(filePath).toLowerCase();
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
       'Content-Length': data.length,
       'X-Content-Type-Options': 'nosniff',
-      'X-Frame-Options': 'SAMEORIGIN',
       'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy':
         "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self';",
-    });
+    };
+    if (!options.allowCrossOriginFrame) {
+      headers['X-Frame-Options'] = 'SAMEORIGIN';
+    }
+    if (options.corsOpen) {
+      headers['Access-Control-Allow-Origin'] = '*';
+      headers['Access-Control-Allow-Methods'] = 'GET, OPTIONS';
+      headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    }
+    res.writeHead(200, headers);
     res.end(data);
   });
 }
@@ -189,6 +219,20 @@ function createServer(options = {}) {
     const method = (req.method || 'GET').toUpperCase();
 
     try {
+      if (method === 'OPTIONS') {
+        const { canonicalPath } = canonicalStaticPath(pathname);
+        if (isOpenAgenticCorsPath(canonicalPath) && !pathname.includes('..')) {
+          res.writeHead(204, {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          res.end();
+          return;
+        }
+      }
+
       if (method === 'GET' && pathname === '/health') {
         const snap = engine.getState();
         return sendJson(res, 200, {
@@ -394,13 +438,15 @@ function createServer(options = {}) {
       }
 
       if (method === 'GET' && !pathname.startsWith('/api/')) {
-        const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
-        const resolved = path.resolve(PUBLIC_DIR, rel);
-        if (resolved !== PUBLIC_DIR && !resolved.startsWith(PUBLIC_DIR + path.sep)) {
+        const { resolved, canonicalPath } = canonicalStaticPath(pathname);
+        if (!resolved) {
           return sendJson(res, 403, { error: 'Erişim reddedildi' });
         }
         if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
-          return sendStaticFile(res, resolved);
+          return sendStaticFile(res, resolved, {
+            corsOpen: isOpenAgenticCorsPath(canonicalPath),
+            allowCrossOriginFrame: canonicalPath.startsWith('/bridge/'),
+          });
         }
         return sendStaticFile(res, path.join(PUBLIC_DIR, 'index.html'));
       }
