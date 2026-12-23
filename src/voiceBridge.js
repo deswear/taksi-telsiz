@@ -51,7 +51,7 @@ function buildConfirmationMessage(job, eventKind = 'offered', language = 'tr') {
       ? (job.assignedDriverName || job.offeredDriverName || 'Taksi')
       : (job.offeredDriverName || 'Sıradaki araç');
   const mapUrl =
-    (job.parsedAddress && job.parsedAddress.maps && job.parsedAddress.maps.google) ||
+    (job.parsedAddress && job.parsedAddress.maps && job.parsedAddress.maps.googleUrl) ||
     `https://maps.google.com/?q=${encodeURIComponent(job.customerText || '')}`;
 
   if (language === 'en') {
