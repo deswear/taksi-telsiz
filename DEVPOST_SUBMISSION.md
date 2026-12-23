@@ -19,7 +19,7 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 ### What It Does
 **TaksiTelsiz Voice Dispatch** adds a real-time phone agent on top of our live zero-dependency Node.js SSE + PWA taxi dispatch engine:
 - **Caller phones in (Turkish or English):** Twilio ConversationRelay handles live speech recognition and voice synthesis over a single native RFC 6455 WebSocket (`/ws/conversation-relay`).
-- **Structured intent extraction with Gemini:** `gemini-2.5-flash` extracts `intent` (`dispatch`, `sos`, `clarify`, `cancel`), `address`, `urgency`, `landmark`, and a short spoken reply in JSON mode — with an automatic deterministic fallback parser if the LLM times out or returns malformed output.
+- **Structured intent extraction with Gemini:** `gemini-3.8-flash` extracts `intent` (`dispatch`, `sos`, `clarify`, `cancel`), `address`, `urgency`, `landmark`, and a short spoken reply in JSON mode — with an automatic deterministic fallback parser if the LLM times out or returns malformed output.
 - **Fair FIFO or Nearest-Vehicle Dispatch:** Normal pickups go through `DURAKTAYIM -> BOS` FIFO station order with a 10-second auto-offer timeout and automatic handoff to the next driver.
 - **Instant Emergency SOS:** Pressing DTMF `9` or speaking an emergency phrase (accident, earthquake, injury, help) switches dispatch mode to `nearest`, opens a live SOS alert with nearest-peer distances, and pushes it over SSE to all active driver and dispatcher screens.
 - **Automated SMS / WhatsApp Confirmations (Twilio Messaging):** On call dispatch and again when a driver accepts (`job_updated: ACCEPTED`), the passenger receives a confirmation containing the driver's plate and a live Google Maps link (clean dry-run preview when Twilio messaging env vars are unset).
@@ -29,7 +29,7 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 ### How We Built It
 - **Backend:** Zero-dependency Node.js 20+ HTTP server (`src/server.js`), dispatch state machine (`src/dispatchEngine.js`), Turkish/Yandex/Google coordinate parser (`src/addressParser.js`), and native RFC 6455 WebSocket + Twilio bridge (`src/voiceBridge.js`).
 - **Voice & Security:** `POST /api/voice/twiml` returns XML-escaped `<ConversationRelay>` TwiML and validates `X-Twilio-Signature` (HMAC-SHA1) with `crypto.timingSafeEqual` whenever `TWILIO_AUTH_TOKEN` is configured.
-- **AI Extraction:** REST call to `gemini-2.5-flash` with `responseMimeType: "application/json"`, 6-second abort timeout, strict field validation, and zero-crash deterministic fallback.
+- **AI Extraction:** REST call to `gemini-3.8-flash` with `responseMimeType: "application/json"`, 6-second abort timeout, strict field validation, and zero-crash deterministic fallback.
 - **Live Client:** SSE (`/api/events`) driving the driver/dispatcher PWA (`/`) and the frameless Voice AI simulator (`/voice-demo.html`).
 
 ### Challenges We Ran Into
@@ -61,6 +61,6 @@ Small taxi stands and neighborhood dispatch offices still rely on manual radio c
 
 ## Connecting a Real Twilio Phone Number (3 Steps)
 
-1. Live instance is already deployed on Google Cloud Run (`https://taksi-telsiz-382722681382.europe-west1.run.app`) with `PUBLIC_BASE_URL` and `GEMINI_MODEL=gemini-2.5-flash` configured. Add secrets (`GEMINI_API_KEY`, `TWILIO_AUTH_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`, and optional `TWILIO_WHATSAPP_FROM`) in Cloud Run or deploy your own via [render.yaml](render.yaml).
+1. Live instance is already deployed on Google Cloud Run (`https://taksi-telsiz-382722681382.europe-west1.run.app`) with `PUBLIC_BASE_URL` and `GEMINI_MODEL=gemini-3.8-flash` configured. Add secrets (`GEMINI_API_KEY`, `TWILIO_AUTH_TOKEN`, `TWILIO_ACCOUNT_SID`, `TWILIO_PHONE_NUMBER`, and optional `TWILIO_WHATSAPP_FROM`) in Cloud Run or deploy your own via [render.yaml](render.yaml).
 2. In the Twilio Console, open your voice-enabled phone number and set **A Call Comes In (Webhook)** to `POST https://taksi-telsiz-382722681382.europe-west1.run.app/api/voice/twiml`.
 3. Call the Twilio number (or use `/voice-demo.html` **Call My Phone**). Twilio opens `wss://taksi-telsiz-382722681382.europe-west1.run.app/ws/conversation-relay`, streams transcripts to Gemini, and pushes live jobs and SOS alerts to `/` and `/voice-demo.html`.
