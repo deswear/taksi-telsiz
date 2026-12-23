@@ -251,6 +251,7 @@ function createServer(options = {}) {
           geminiConfigured: Boolean(
             voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY
           ),
+          geminiModel: voiceOptions.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash',
           twilioOutboundConfigured: Boolean(
             process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
           ),
@@ -461,6 +462,7 @@ function createServer(options = {}) {
   const wsRelay = attachConversationRelayWs(server, engine, {
     ...voiceOptions,
     voiceLogs,
+    confirmationLogs,
     sessionStore,
   });
 

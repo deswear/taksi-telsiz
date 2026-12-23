@@ -390,16 +390,22 @@ function buildConversationRelayTwiml({
   wsUrl,
   welcomeGreeting = 'TaksiTelsiz sesli sevk hattına hoş geldiniz. Konumunuzu veya acil durumunuzu söyleyebilirsiniz.',
   language = 'tr-TR',
+  secondaryLanguage = 'en-US',
 } = {}) {
   const safeUrl = escapeXml(wsUrl || '');
   const safeGreeting = escapeXml(welcomeGreeting);
   const safeLang = escapeXml(language);
+  const safeSecondary = secondaryLanguage ? escapeXml(secondaryLanguage) : '';
+  const langChildren = safeSecondary && safeSecondary !== safeLang
+    ? `>\n      <Language code="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" />\n` +
+      `      <Language code="${safeSecondary}" ttsProvider="Google" transcriptionProvider="Deepgram" />\n    </ConversationRelay>`
+    : '></ConversationRelay>';
 
   return (
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<Response>\n' +
     '  <Connect>\n' +
-    `    <ConversationRelay url="${safeUrl}" welcomeGreeting="${safeGreeting}" language="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" interruptible="true" />\n` +
+    `    <ConversationRelay url="${safeUrl}" welcomeGreeting="${safeGreeting}" language="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" interruptible="true"${langChildren}\n` +
     '  </Connect>\n' +
     '</Response>'
   );
@@ -576,7 +582,7 @@ function normalizeGeminiPayload(rawObj, fallback) {
 async function extractDispatchIntent(utterance, options = {}, session = null) {
   const fallback = fallbackExtractIntent(utterance, session);
   const apiKey = options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY;
-  const model = options.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   const fetchFn = options.fetchFn || globalThis.fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(200, options.timeoutMs) : 6_000;
 
@@ -835,7 +841,7 @@ async function handleVoiceUtterance({
   pushSessionHistory(session, 'assistant', replyText);
 
   let confirmation = null;
-  if (job && isValidE164(safeCallerPhone)) {
+  if (job && (resolvedIntent === 'dispatch' || resolvedIntent === 'sos') && isValidE164(safeCallerPhone)) {
     const channel = options.twilioWhatsappFrom || process.env.TWILIO_WHATSAPP_FROM ? 'whatsapp' : 'sms';
     const body = buildConfirmationMessage(job, 'offered', language);
     confirmation = await sendTwilioConfirmation({
@@ -969,6 +975,7 @@ function parseWsFrames(buffer, maxFrameBytes = MAX_WS_FRAME_BYTES) {
 function attachConversationRelayWs(server, engine, options = {}) {
   const activeSockets = new Set();
   const voiceLogs = Array.isArray(options.voiceLogs) ? options.voiceLogs : [];
+  const confirmationLogs = Array.isArray(options.confirmationLogs) ? options.confirmationLogs : [];
   const sessionStore = options.sessionStore || createSessionStore();
 
   function sendJsonFrame(socket, obj) {
@@ -1011,6 +1018,7 @@ function attachConversationRelayWs(server, engine, options = {}) {
         callSid: sessionMeta.callSid,
         options,
         voiceLogs,
+        confirmationLogs,
         sessionStore,
       });
       sendJsonFrame(socket, {
@@ -1035,6 +1043,7 @@ function attachConversationRelayWs(server, engine, options = {}) {
           callSid: sessionMeta.callSid,
           options: digit === '9' ? { ...options, apiKey: '' } : options,
           voiceLogs,
+          confirmationLogs,
           sessionStore,
         });
         sendJsonFrame(socket, {

@@ -96,9 +96,14 @@ test('POST /api/voice/twiml returns valid ConversationRelay XML and enforces Twi
     assert.match(okRes.headers.get('content-type') || '', /text\/xml/);
     const xml = await okRes.text();
     assert.match(xml, /<Response>/);
-    assert.match(xml, /<ConversationRelay /);
+    assert.match(xml, /<ConversationRelay [^>]*interruptible="true">/);
     assert.match(xml, /\/ws\/conversation-relay/);
     assert.match(xml, /language="tr-TR"/);
+    assert.match(xml, /<Language code="tr-TR" ttsProvider="Google" transcriptionProvider="Deepgram" \/>/);
+    assert.match(xml, /<Language code="en-US" ttsProvider="Google" transcriptionProvider="Deepgram" \/>/);
+    assert.match(xml, /<\/ConversationRelay>/);
+    // Strict XML check: opening ConversationRelay tag must close with '>' before child <Language
+    assert.doesNotMatch(xml, /interruptible="true"\s+<Language/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -610,6 +615,7 @@ test('POST /api/voice/simulate auto-generates SIM- sessionCallSid when omitted a
   try {
     const health = await (await fetch(`${baseUrl}/health`)).json();
     assert.equal(health.engineMode, 'deterministic-rules');
+    assert.equal(health.geminiModel, 'gemini-3.8-flash');
 
     const res = await fetch(`${baseUrl}/api/voice/simulate`, {
       method: 'POST',
@@ -626,6 +632,194 @@ test('POST /api/voice/simulate auto-generates SIM- sessionCallSid when omitted a
     const pageHtml = await (await fetch(`${baseUrl}/voice-demo.html`)).text();
     assert.ok(pageHtml.includes('id="taxiRadar"'));
     assert.ok(!pageHtml.includes('id="callSidInput"'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('extractDispatchIntent defaults to gemini-3.8-flash when GEMINI_MODEL is unset', async () => {
+  const prevModel = process.env.GEMINI_MODEL;
+  delete process.env.GEMINI_MODEL;
+  let capturedUrl = '';
+  const mockFetch = async (url) => {
+    capturedUrl = String(url);
+    return {
+      ok: true,
+      async json() {
+        return {
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  intent: 'dispatch',
+                  language: 'tr',
+                  address: 'Kadıköy İskele Meydanı',
+                  urgency: 'normal',
+                  replyText: 'Kadıköy İskele Meydanı için araç yönlendiriyorum.',
+                }),
+              }],
+            },
+          }],
+        };
+      },
+    };
+  };
+  try {
+    const res = await extractDispatchIntent(
+      'Kadıköy iskelesine taksi lazım',
+      { apiKey: 'mock-gemini-key', fetchFn: mockFetch }
+    );
+    assert.equal(res.engineSource, 'gemini');
+    assert.match(capturedUrl, /\/models\/gemini-3\.8-flash:generateContent/);
+    assert.doesNotMatch(capturedUrl, /gemini-2\.5-flash/);
+  } finally {
+    if (prevModel !== undefined) process.env.GEMINI_MODEL = prevModel;
+  }
+});
+
+test('ConversationRelay WS multi-turn Gemini mock E2E: clarify -> barge-in -> TR dispatch -> EN status -> driver accept SMS', async () => {
+  const llmReplies = [
+    {
+      intent: 'clarify',
+      language: 'tr',
+      address: '',
+      urgency: 'normal',
+      replyText: 'Hangi sokak veya meydan önündesiniz?',
+    },
+    {
+      intent: 'dispatch',
+      language: 'tr',
+      address: 'Beşiktaş Çarşı Meydanı',
+      urgency: 'normal',
+      replyText: 'Beşiktaş Çarşı Meydanı için araç yönlendiriliyor.',
+    },
+    {
+      intent: 'status',
+      language: 'en',
+      address: '',
+      urgency: 'normal',
+      replyText: 'Checking your taxi status.',
+    },
+  ];
+  let llmIdx = 0;
+  const twilioMessages = [];
+  const mockFetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('generativelanguage.googleapis.com')) {
+      const payload = llmReplies[Math.min(llmIdx, llmReplies.length - 1)];
+      llmIdx += 1;
+      return {
+        ok: true,
+        async json() {
+          return {
+            candidates: [{ content: { parts: [{ text: JSON.stringify(payload) }] } }],
+          };
+        },
+      };
+    }
+    if (u.includes('/Messages.json')) {
+      twilioMessages.push(String(init.body || ''));
+      return {
+        ok: true,
+        async json() {
+          return { sid: `SM-E2E-${twilioMessages.length}` };
+        },
+      };
+    }
+    throw new Error(`Unexpected fetch URL in mock E2E: ${u}`);
+  };
+
+  const { server, engine, port } = await startTestServer({
+    voiceOptions: {
+      apiKey: 'mock-gemini-key',
+      model: 'gemini-3.8-flash',
+      twilioAccountSid: 'AC00000000000000000000000000000000',
+      twilioAuthToken: 'mock-auth-token',
+      twilioSmsFrom: '+14155550100',
+      fetchFn: mockFetch,
+    },
+  });
+
+  try {
+    const wsKey = crypto.randomBytes(16).toString('base64');
+    const messages = [];
+    await new Promise((resolve, reject) => {
+      const sock = net.createConnection({ host: '127.0.0.1', port });
+      let upgraded = false;
+      let recvBuf = Buffer.alloc(0);
+      const sendObj = (obj) => sock.write(encodeMaskedClientTextFrame(JSON.stringify(obj)));
+      const timeout = setTimeout(() => {
+        sock.destroy();
+        reject(new Error(`WS E2E timed out; got ${messages.length} msgs`));
+      }, 6000);
+
+      sock.on('connect', () => {
+        sock.write(
+          'GET /ws/conversation-relay HTTP/1.1\r\n' +
+          `Host: 127.0.0.1:${port}\r\n` +
+          'Upgrade: websocket\r\n' +
+          'Connection: Upgrade\r\n' +
+          `Sec-WebSocket-Key: ${wsKey}\r\n` +
+          'Sec-WebSocket-Version: 13\r\n\r\n'
+        );
+      });
+
+      sock.on('data', (chunk) => {
+        recvBuf = Buffer.concat([recvBuf, chunk]);
+        if (!upgraded) {
+          const endIdx = recvBuf.indexOf('\r\n\r\n');
+          if (endIdx === -1) return;
+          upgraded = true;
+          recvBuf = recvBuf.subarray(endIdx + 4);
+          sendObj({ type: 'setup', callSid: 'CA-E2E-1', from: '+905550001122', to: '+14155550100' });
+          sendObj({ type: 'prompt', voicePrompt: 'Bana hemen bir taksi lazım' });
+        }
+        const parsed = parseWsFrames(recvBuf);
+        recvBuf = parsed.remaining;
+        for (const frame of parsed.frames) {
+          if (frame.opcode !== 0x01) continue;
+          const msg = JSON.parse(frame.payload.toString('utf8'));
+          messages.push(msg);
+          if (messages.length === 1) {
+            sendObj({ type: 'interrupt', utteranceUntilInterrupt: 'Hangi sokak...' });
+          } else if (messages.length === 2) {
+            sendObj({ type: 'prompt', voicePrompt: 'Beşiktaş Çarşı Meydanı önündeyim' });
+          } else if (messages.length === 3) {
+            sendObj({ type: 'prompt', voicePrompt: 'Where is my taxi?' });
+          } else if (messages.length === 4) {
+            clearTimeout(timeout);
+            sock.end();
+            resolve();
+          }
+        }
+      });
+      sock.on('error', (err) => {
+        clearTimeout(timeout);
+        reject(err);
+      });
+    });
+
+    assert.equal(messages.length, 4);
+    assert.match(messages[0].token, /Hangi sokak/);
+    assert.equal(messages[1].event, 'barge_in_acked');
+    assert.equal(messages[1].bargeInCount, 1);
+    assert.match(messages[2].token, /Beşiktaş Çarşı Meydanı/);
+    assert.match(messages[3].token, /taxi|offered|accepted|assigned/i);
+
+    const logs = await (await fetch(`http://127.0.0.1:${port}/api/voice/logs`)).json();
+    assert.equal(logs.logs.length, 3);
+    assert.ok(logs.logs.every((l) => l.engineSource === 'gemini'));
+    assert.ok(logs.logs.every((l) => l.metrics && l.metrics.totalMs >= 0));
+
+    const dispatchEntry = logs.logs.find((l) => l.intent === 'dispatch');
+    assert.ok(dispatchEntry && dispatchEntry.job && dispatchEntry.job.id);
+    engine.acceptJob(dispatchEntry.job.id, dispatchEntry.job.offeredDriverId);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    assert.equal(twilioMessages.length, 2);
+    const confs = await (await fetch(`http://127.0.0.1:${port}/api/voice/confirmations`)).json();
+    assert.equal(confs.confirmations.length, 2);
+    assert.match(confs.confirmations[0].body, /kabul etti/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
