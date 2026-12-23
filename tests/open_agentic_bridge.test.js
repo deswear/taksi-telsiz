@@ -45,5 +45,39 @@ test('Open Agentic Web partner manifest, network, and bridge headers', async () 
     const optRes = await fetch(`${baseUrl}/agent-manifest.json`, { method: 'OPTIONS' });
     assert.equal(optRes.status, 204);
     assert.equal(optRes.headers.get('access-control-allow-origin'), '*');
+
+    // Regression: %2e%2e traversal must NOT strip X-Frame-Options or grant CORS on non-bridge files
+    const http = require('node:http');
+    const rawGet = (reqPath, method = 'GET') =>
+      new Promise((resolve, reject) => {
+        const u = new URL(baseUrl);
+        const req = http.request({ host: u.hostname, port: u.port, path: reqPath, method }, (res) => {
+          res.resume();
+          res.on('end', () => resolve({ status: res.statusCode, headers: res.headers }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+
+    const travRes = await rawGet('/bridge/%2e%2e/voice-demo.html');
+    assert.equal(travRes.status, 200);
+    assert.equal(travRes.headers['x-frame-options'], 'SAMEORIGIN');
+    assert.equal(travRes.headers['access-control-allow-origin'], undefined);
+
+    const optTrav = await rawGet('/bridge/%2e%2e/voice-demo.html', 'OPTIONS');
+    assert.notEqual(optTrav.status, 204);
+    assert.equal(optTrav.headers['access-control-allow-origin'], undefined);
+
+    const optApi = await rawGet('/api/state', 'OPTIONS');
+    assert.notEqual(optApi.status, 204);
+    assert.equal(optApi.headers['access-control-allow-origin'], undefined);
+
+    const wellKnown = await fetch(`${baseUrl}/.well-known/agent-manifest.json`);
+    assert.equal(wellKnown.status, 200);
+    assert.equal(wellKnown.headers.get('access-control-allow-origin'), '*');
+
+    const linksRes = await fetch(`${baseUrl}/links.json`);
+    assert.equal(linksRes.status, 200);
+    assert.equal(linksRes.headers.get('access-control-allow-origin'), '*');
   });
 });

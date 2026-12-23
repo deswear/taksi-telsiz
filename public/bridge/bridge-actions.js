@@ -6,7 +6,7 @@ class FleetBridgeActions {
       description: "Read live simulated TaksiTelsiz Istanbul vehicle availability (DURAKTAYIM / BOS / DOLU), plates, and coordinates from GET /api/state. Changes nothing.",
       effect: "read",
       availability: "bridge",
-      callerOrigins: ["*"],
+      callerOrigins: ["https://afet-telsiz-adk-382722681382.europe-west1.run.app"],
       inputSchema: {
         type: "object",
         properties: {},
