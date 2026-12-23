@@ -1,113 +1,167 @@
 <!DOCTYPE html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TaksiTelsiz — Sesli AI Sevk Simülatörü</title>
+  <title>TaksiTelsiz — Voice AI Dispatch Console</title>
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/voice-demo.css" />
 </head>
 <body>
   <header class="topbar">
     <div>
-      <h1>TaksiTelsiz — Sesli AI Sevk Hattı</h1>
-      <p>Twilio ConversationRelay · Çok Turlu Gemini Çıkarıcı · RFC 6455 WebSocket · Canlı SSE</p>
+      <h1 data-i18n="title">TaksiTelsiz — Voice AI Dispatch</h1>
+      <p id="engineSubtitle" class="engine-subtitle">Simulation mode · Rule engine active · Same ConversationRelay pipeline</p>
     </div>
-    <nav class="nav-links" aria-label="Sayfalar">
-      <a href="/">Şoför &amp; Dispeçer</a>
-      <a href="/voice-demo.html" class="active">Sesli AI Simülatör</a>
-    </nav>
+    <div class="topbar-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn active" data-lang="en">EN</button>
+        <span class="lang-sep">|</span>
+        <button type="button" class="lang-btn" data-lang="tr">TR</button>
+      </div>
+      <nav class="nav-links" aria-label="Pages">
+        <a href="/" data-i18n="navDispatch">Driver &amp; Dispatcher</a>
+        <a href="/voice-demo.html" class="active" data-i18n="navVoice">Voice AI Console</a>
+      </nav>
+    </div>
   </header>
 
   <main class="layout">
     <section>
       <div class="mode-bar">
-        <label><input id="wsModeToggle" type="checkbox" /> Gerçek WebSocket (/ws/conversation-relay)</label>
-        <label><input id="ttsToggle" type="checkbox" /> Yanıtı Sesli Oku</label>
-        <span id="wsStatus" class="status-line">HTTP Simulate modu</span>
+        <label><input id="wsModeToggle" type="checkbox" /> <span data-i18n="toggleWs">Live WebSocket (/ws/conversation-relay)</span></label>
+        <label><input id="ttsToggle" type="checkbox" /> <span data-i18n="toggleTts">Speak Reply</span></label>
+        <span id="wsStatus" class="status-line">HTTP simulate mode</span>
       </div>
 
-      <h2>1. Jüri Test Senaryoları</h2>
+      <h2 data-i18n="secScenarios">1. Judge Test Scenarios</h2>
       <div class="presets">
-        <button type="button" class="preset-btn" data-action="single" data-utterance="Taksim İstiklal Caddesi No 42 önünden taksi lazım" data-phone="+905551112233">
-          <span class="preset-label">TR Taksi Çağrısı</span>
-          <span class="preset-sample">Taksim İstiklal Caddesi No 42...</span>
-        </button>
         <button type="button" class="preset-btn" data-action="single" data-utterance="Please send a taxi to Galata Tower entrance" data-phone="+14155550199">
-          <span class="preset-label">EN Pickup</span>
+          <span class="preset-label" data-i18n="presetEn">EN Pickup</span>
           <span class="preset-sample">Please send a taxi to Galata Tower...</span>
         </button>
+        <button type="button" class="preset-btn" data-action="single" data-utterance="Taksim İstiklal Caddesi No 42 önünden taksi lazım" data-phone="+905551112233">
+          <span class="preset-label" data-i18n="presetTr">TR Taxi Call</span>
+          <span class="preset-sample">Taksim İstiklal Caddesi No 42...</span>
+        </button>
         <button type="button" class="preset-btn" data-action="multiturn">
-          <span class="preset-label">Çok Turlu Akış</span>
-          <span class="preset-sample">"Taksi lazım" → 600ms → "İstiklal Caddesi No 42"</span>
+          <span class="preset-label" data-i18n="presetMulti">Multi-Turn Flow</span>
+          <span class="preset-sample">"Need a taxi" → 600 ms → "İstiklal Caddesi No 42"</span>
         </button>
         <button type="button" class="preset-btn" data-action="status">
-          <span class="preset-label">Canlı Durum Sorgusu</span>
-          <span class="preset-sample">Aynı callSid ile "Taksime ne oldu?"</span>
+          <span class="preset-label" data-i18n="presetStatus">Live Status Check</span>
+          <span class="preset-sample" data-i18n="presetStatusSample">Follow-up on same session: "Where is my taxi?"</span>
         </button>
         <button type="button" class="preset-btn" data-action="single" data-utterance="Kadıköy İskele önünde trafik kazası oldu acil yardım gönderin" data-phone="+905559990011">
-          <span class="preset-label sos">Acil SOS</span>
-          <span class="preset-sample">Kadıköy İskele önünde trafik kazası...</span>
+          <span class="preset-label sos" data-i18n="presetSos">Emergency SOS</span>
+          <span class="preset-sample">Kadıköy İskele traffic accident...</span>
         </button>
       </div>
 
-      <h2>2. Çağrı Metni, Mikrofon &amp; DTMF</h2>
+      <div class="section-heading-row">
+        <h2 data-i18n="secInput">2. Caller Utterance, Mic &amp; DTMF</h2>
+        <div class="session-meta">
+          <span id="sessionLabel" class="session-label">Session: auto</span>
+          <button id="newSessionBtn" type="button" class="text-link-btn" data-i18n="btnNewSession">New session</button>
+        </div>
+      </div>
       <form id="voiceForm">
-        <div class="field-row">
-          <div class="field">
-            <label class="field-label" for="callerPhone">Arayan Numara</label>
-            <input id="callerPhone" type="text" placeholder="+905551112233" value="+905551112233" />
-          </div>
-          <div class="field">
-            <label class="field-label" for="callSidInput">Oturum CallSid</label>
-            <input id="callSidInput" type="text" value="CA-DEMO-01" />
-          </div>
+        <div class="field">
+          <label class="field-label" for="callerPhone" data-i18n="labelPhone">Caller Phone (E.164)</label>
+          <input id="callerPhone" type="text" placeholder="+14155550199" value="+14155550199" />
         </div>
         <div class="field">
-          <label class="field-label" for="utteranceInput">Konuşma Metni</label>
-          <textarea id="utteranceInput" placeholder="Örn: Taksim İstiklal Caddesi No 42 önünden taksi lazım" required></textarea>
+          <label class="field-label" for="utteranceInput" data-i18n="labelUtterance">Spoken Utterance</label>
+          <textarea id="utteranceInput" placeholder="e.g. Please send a taxi to Galata Tower entrance" required></textarea>
         </div>
         <div class="actions">
-          <button id="sendBtn" type="submit" class="btn-primary">Çağrıyı Gönder</button>
-          <button id="micBtn" type="button" class="btn-secondary">Mikrofon</button>
-          <button id="dtmf9Btn" type="button" class="btn-danger">DTMF 9 (SOS)</button>
-          <button id="interruptBtn" type="button" class="btn-secondary">Barge-in</button>
-          <span id="formStatus" class="status-line">Hazır</span>
+          <button id="sendBtn" type="submit" class="btn-primary" data-i18n="btnSend">Send Call</button>
+          <button id="micBtn" type="button" class="btn-secondary" data-i18n="btnMic">Mic</button>
+          <button id="dtmf9Btn" type="button" class="btn-danger" data-i18n="btnDtmf9">DTMF 9 (SOS)</button>
+          <button id="interruptBtn" type="button" class="btn-secondary" data-i18n="btnBargeIn">Barge-in</button>
+          <span id="formStatus" class="status-line">Ready</span>
         </div>
       </form>
 
       <div id="replySection" class="reply-block" hidden>
+        <ol class="pipeline-strip" aria-label="Dispatch pipeline">
+          <li id="stepReceived" class="pipeline-step">
+            <span class="step-idx">1</span>
+            <span data-i18n="stepCall">Call received</span>
+          </li>
+          <li id="stepIntent" class="pipeline-step">
+            <span class="step-idx">2</span>
+            <span id="stepIntentLabel" data-i18n="stepIntent">Intent</span>
+          </li>
+          <li id="stepMatched" class="pipeline-step">
+            <span class="step-idx">3</span>
+            <span id="stepMatchedLabel" data-i18n="stepVehicle">Vehicle</span>
+          </li>
+          <li id="stepConfirm" class="pipeline-step">
+            <span class="step-idx">4</span>
+            <span id="stepConfirmLabel" data-i18n="stepConfirm">Confirmation</span>
+          </li>
+        </ol>
+
         <div class="meta-row">
           <span id="metaIntent">intent: -</span>
-          <span id="metaSource">source: -</span>
           <span id="metaLang">lang: -</span>
           <span id="metaLatency">latency: -</span>
         </div>
         <p id="replyText" class="reply-text"></p>
-        <pre id="resultJson"></pre>
+
         <div id="confirmBox" class="confirm-block" hidden>
-          <div class="confirm-title" id="confirmTitle">SMS / WhatsApp Onay Önizlemesi</div>
+          <div class="confirm-title" id="confirmTitle">SMS / WhatsApp Confirmation Preview</div>
           <p class="confirm-body" id="confirmBody"></p>
         </div>
+
+        <details class="tech-details">
+          <summary data-i18n="summaryPayload">Technical Payload (JSON)</summary>
+          <pre id="resultJson"></pre>
+        </details>
       </div>
 
-      <h2 class="section-spacer">3. Jüri Canlı Arama Testi (Beni Ara / Outbound Call)</h2>
+      <h2 class="section-spacer" data-i18n="secOutbound">3. Live Outbound Judge Call</h2>
       <form id="outboundForm" class="outbound-row">
-        <input id="outboundPhone" type="text" placeholder="+905551112233" value="+905551112233" required />
-        <button id="outboundBtn" type="submit" class="btn-primary">Beni Ara</button>
+        <input id="outboundPhone" type="text" placeholder="+14155550199" value="+14155550199" required />
+        <button id="outboundBtn" type="submit" class="btn-primary" data-i18n="btnCallMe">Call My Phone</button>
       </form>
-      <p id="outboundStatus" class="status-line">Twilio kimliği yoksa dry-run doğrulama döner (10 dk'da 3 çağrı limiti).</p>
+      <p id="outboundStatus" class="status-line">Checking Twilio outbound availability...</p>
     </section>
 
     <section>
-      <h2>Canlı Durak Akışı (SSE: /api/events)</h2>
-      <p id="sseStatus" class="status-line">Bağlanıyor...</p>
-      <ul id="eventFeed" class="feed-list">
-        <li class="feed-item muted">Henüz olay yok. Sol taraftan bir çağrı gönderin.</li>
-      </ul>
+      <div class="underline-tabs" role="tablist" aria-label="Inspector views">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="radar" data-i18n="tabRadar">Radar</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="feed" data-i18n="tabFeed">Live Feed</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="trace" data-i18n="tabTrace">Trace</button>
+      </div>
 
-      <h2>WebSocket Çerçeve Günlüğü</h2>
-      <pre id="wsLog">// WS modu açıldığında setup, prompt, interrupt, dtmf ve yanıt çerçeveleri burada görünür.</pre>
+      <div id="panelRadar" class="tab-panel active">
+        <div class="radar-head">
+          <span id="radarSummary" class="status-line">Connecting to live fleet stream...</span>
+          <span id="sseStatus" class="status-line">SSE connecting...</span>
+        </div>
+        <svg id="taxiRadar" class="radar-svg" viewBox="0 0 360 240" role="img" aria-label="Live Istanbul taxi radar"></svg>
+        <p class="radar-legend">
+          <span class="leg"><i class="dot dot-stand"></i><span data-i18n="legStand">At stand</span></span>
+          <span class="leg"><i class="dot dot-free"></i><span data-i18n="legFree">Available</span></span>
+          <span class="leg"><i class="dot dot-busy"></i><span data-i18n="legBusy">Occupied / Break</span></span>
+          <span class="leg"><i class="dot dot-assigned"></i><span data-i18n="legMatched">Matched</span></span>
+          <span class="leg"><i class="dot dot-sos"></i><span data-i18n="legSos">SOS</span></span>
+        </p>
+      </div>
+
+      <div id="panelFeed" class="tab-panel" hidden>
+        <ul id="eventFeed" class="feed-list">
+          <li class="feed-item muted" data-i18n="feedEmpty">No events yet. Trigger a scenario on the left.</li>
+        </ul>
+      </div>
+
+      <div id="panelTrace" class="tab-panel" hidden>
+        <p id="traceHealthLine" class="trace-health-line">Engine telemetry loading...</p>
+        <h3 class="subhead" data-i18n="wsLogTitle">WebSocket Frame Log</h3>
+        <pre id="wsLog">// Toggle WebSocket mode to inspect setup, prompt, interrupt, dtmf, and reply frames.</pre>
+      </div>
     </section>
   </main>
 
