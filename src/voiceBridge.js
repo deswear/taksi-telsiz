@@ -179,7 +179,7 @@ async function sendTwilioConfirmation({ to, body, channel = 'sms', options = {},
   }
 }
 
-async function triggerOutboundJudgeCall({ to, twimlUrl, options = {} }) {
+async function triggerOutboundJudgeCall({ to, twimlUrl, twiml, options = {} }) {
   const normalizedTo = String(to || '').trim();
   if (!isValidE164(normalizedTo)) {
     const err = new Error('Geçerli bir uluslararası telefon numarası girin (ör. +905551112233)');
@@ -205,11 +205,17 @@ async function triggerOutboundJudgeCall({ to, twimlUrl, options = {} }) {
 
   const url = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(accountSid)}/Calls.json`;
   const basicAuth = Buffer.from(`${accountSid}:${authToken}`, 'utf8').toString('base64');
-  const form = new URLSearchParams({
+  const formFields = {
     To: normalizedTo,
     From: fromNumber,
-    Url: twimlUrl,
-  }).toString();
+  };
+  const inlineTwiml = typeof twiml === 'string' ? twiml.trim() : '';
+  if (inlineTwiml) {
+    formFields.Twiml = inlineTwiml;
+  } else {
+    formFields.Url = twimlUrl;
+  }
+  const form = new URLSearchParams(formFields).toString();
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6_000);
@@ -237,6 +243,7 @@ async function triggerOutboundJudgeCall({ to, twimlUrl, options = {} }) {
       callSid: data.sid || '',
       to: normalizedTo,
       twimlUrl,
+      deliveryMode: inlineTwiml ? 'inline-twiml' : 'webhook-url',
     };
   } finally {
     clearTimeout(timer);
@@ -1112,6 +1119,7 @@ function attachConversationRelayWs(server, engine, options = {}) {
         'Connection: Upgrade\r\n' +
         `Sec-WebSocket-Accept: ${acceptKey}\r\n\r\n`
     );
+    console.info('[ws-relay-upgrade]', JSON.stringify({ path: pathname }));
 
     activeSockets.add(socket);
     const sessionMeta = {

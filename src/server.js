@@ -476,10 +476,14 @@ function createServer(options = {}) {
           });
         }
         const body = await readJsonBody(req);
-        const twimlUrl = `${resolvePublicBaseUrl(req)}/api/voice/twiml`;
+        const baseUrl = resolvePublicBaseUrl(req);
+        const twimlUrl = `${baseUrl}/api/voice/twiml`;
+        const wsUrl = baseUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:') + '/ws/conversation-relay';
+        const twiml = buildConversationRelayTwiml({ wsUrl, language: 'tr-TR' });
         const callResult = await triggerOutboundJudgeCall({
           to: body.to || '',
           twimlUrl,
+          twiml,
           options: voiceOptions,
         });
         return sendJson(res, 200, callResult);

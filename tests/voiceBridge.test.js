@@ -672,9 +672,14 @@ test('isValidE164 and POST /api/voice/outbound-call enforce validation, dry-run,
     assert.equal(data.initiated, true);
     assert.equal(data.mode, 'live');
     assert.equal(data.callSid, 'CA-MOCK-LIVE-1');
+    assert.equal(data.deliveryMode, 'inline-twiml');
     assert.equal(calls.length, 1);
     assert.match(calls[0].url, /\/Calls\.json$/);
     assert.match(calls[0].init.headers.Authorization, /^Basic /);
+    const postedParams = new URLSearchParams(calls[0].init.body);
+    assert.equal(postedParams.has('Url'), false);
+    assert.match(postedParams.get('Twiml') || '', /<ConversationRelay/);
+    assert.match(postedParams.get('Twiml') || '', /\/ws\/conversation-relay/);
   } finally {
     await new Promise((resolve) => liveServer.close(resolve));
   }
