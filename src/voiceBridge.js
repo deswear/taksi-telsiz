@@ -348,19 +348,42 @@ function pushSessionHistory(session, role, text) {
   session.updatedAt = Date.now();
 }
 
+function buildTwilioUrlVariants(fullUrl) {
+  const variants = new Set();
+  const base = typeof fullUrl === 'string' ? fullUrl.trim() : '';
+  if (!base) return [];
+  variants.add(base);
+  try {
+    const parsed = new URL(base);
+    const defaultPort = parsed.protocol === 'https:' ? '443' : parsed.protocol === 'http:' ? '80' : '';
+    if (defaultPort) {
+      const originWithPort = `${parsed.protocol}//${parsed.hostname}:${defaultPort}`;
+      const originWithoutPort = `${parsed.protocol}//${parsed.hostname}`;
+      const suffix = `${parsed.pathname}${parsed.search}`;
+      if (!parsed.port || parsed.port === defaultPort) {
+        variants.add(`${originWithPort}${suffix}`);
+        variants.add(`${originWithoutPort}${suffix}`);
+      }
+    }
+  } catch (_) {
+    // Keep original URL only when parsing fails.
+  }
+  return Array.from(variants);
+}
+
 function verifyTwilioSignature(authToken, fullUrl, params, signatureHeader) {
+  const cleanToken = typeof authToken === 'string' ? authToken.trim() : '';
   if (
-    typeof authToken !== 'string' ||
-    !authToken ||
+    !cleanToken ||
     typeof fullUrl !== 'string' ||
     !fullUrl ||
     typeof signatureHeader !== 'string' ||
-    !signatureHeader
+    !signatureHeader.trim()
   ) {
     return false;
   }
 
-  let data = fullUrl;
+  let paramSuffix = '';
   if (params && typeof params === 'object') {
     const keys = Object.keys(params).sort();
     for (const key of keys) {
@@ -368,22 +391,25 @@ function verifyTwilioSignature(authToken, fullUrl, params, signatureHeader) {
       if (Array.isArray(value)) {
         const sortedValues = [...value].sort();
         for (const item of sortedValues) {
-          data += key + String(item ?? '');
+          paramSuffix += key + String(item ?? '');
         }
       } else if (value !== undefined && value !== null) {
-        data += key + String(value);
+        paramSuffix += key + String(value);
       }
     }
   }
 
-  const expected = crypto.createHmac('sha1', authToken).update(data, 'utf8').digest('base64');
-  const expectedBuf = Buffer.from(expected, 'utf8');
   const actualBuf = Buffer.from(signatureHeader.trim(), 'utf8');
-
-  if (expectedBuf.length !== actualBuf.length) {
-    return false;
+  const candidates = buildTwilioUrlVariants(fullUrl);
+  for (const candidateUrl of candidates) {
+    const data = candidateUrl + paramSuffix;
+    const expected = crypto.createHmac('sha1', cleanToken).update(data, 'utf8').digest('base64');
+    const expectedBuf = Buffer.from(expected, 'utf8');
+    if (expectedBuf.length === actualBuf.length && crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+      return true;
+    }
   }
-  return crypto.timingSafeEqual(expectedBuf, actualBuf);
+  return false;
 }
 
 function buildConversationRelayTwiml({
@@ -1184,6 +1210,7 @@ module.exports = {
   triggerOutboundJudgeCall,
   attachDriverAcceptNotifications,
   createSessionStore,
+  buildTwilioUrlVariants,
   verifyTwilioSignature,
   buildConversationRelayTwiml,
   fallbackExtractIntent,

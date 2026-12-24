@@ -109,7 +109,15 @@ function parseFormEncoded(raw) {
   const params = {};
   const sp = new URLSearchParams(raw || '');
   for (const [key, value] of sp.entries()) {
-    params[key] = value;
+    if (Object.prototype.hasOwnProperty.call(params, key)) {
+      if (Array.isArray(params[key])) {
+        params[key].push(value);
+      } else {
+        params[key] = [params[key], value];
+      }
+    } else {
+      params[key] = value;
+    }
   }
   return params;
 }
@@ -121,6 +129,42 @@ function resolvePublicBaseUrl(req) {
   const proto = protoHeader === 'https' || protoHeader === 'http' ? protoHeader : 'http';
   const host = String(req.headers.host || '127.0.0.1').trim();
   return `${proto}://${host}`;
+}
+
+function resolveTwilioCandidateUrls(req, reqUrl) {
+  const candidates = new Set();
+  const suffix = `${reqUrl.pathname}${reqUrl.search}`;
+  const publicBase = resolvePublicBaseUrl(req);
+  if (publicBase) {
+    candidates.add(`${publicBase}${suffix}`);
+  }
+
+  let envProto = '';
+  const envBase = String(process.env.PUBLIC_BASE_URL || '').trim();
+  if (envBase) {
+    try {
+      const parsedEnv = new URL(envBase);
+      if (parsedEnv.protocol === 'https:' || parsedEnv.protocol === 'http:') {
+        envProto = parsedEnv.protocol.slice(0, -1);
+      }
+    } catch (_) {}
+  }
+
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  const proto = forwardedProto === 'https' || forwardedProto === 'http' ? forwardedProto : (envProto || 'http');
+  const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const rawHost = String(req.headers.host || '').trim();
+
+  for (const h of [forwardedHost, rawHost]) {
+    if (!h) continue;
+    candidates.add(`${proto}://${h}${suffix}`);
+    const cleanHost = h.replace(/:(443|80)$/, '');
+    if (cleanHost !== h) {
+      candidates.add(`${proto}://${cleanHost}${suffix}`);
+    }
+  }
+
+  return Array.from(candidates);
 }
 
 function canonicalStaticPath(pathname) {
@@ -180,8 +224,9 @@ function createServer(options = {}) {
   const confirmationLogs = [];
   const sessionStore = createSessionStore();
   const simulateSessionStore = createSessionStore();
-  const twilioAuthToken =
-    options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '');
+  const twilioAuthToken = String(
+    options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '')
+  ).trim();
   const voiceOptions = options.voiceOptions || {};
   const outboundLimiter = createRateLimiter(
     options.outboundRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 3 }
@@ -362,9 +407,26 @@ function createServer(options = {}) {
         const baseUrl = resolvePublicBaseUrl(req);
         if (twilioAuthToken) {
           const sig = String(req.headers['x-twilio-signature'] || '');
-          const fullUrl = `${baseUrl}${reqUrl.pathname}${reqUrl.search}`;
-          const valid = verifyTwilioSignature(twilioAuthToken, fullUrl, params, sig);
+          const candidateUrls = resolveTwilioCandidateUrls(req, reqUrl);
+          const valid = candidateUrls.some((candidateUrl) =>
+            verifyTwilioSignature(twilioAuthToken, candidateUrl, params, sig)
+          );
           if (!valid) {
+            console.warn(
+              '[twilio-twiml-403]',
+              JSON.stringify({
+                method,
+                contentType: String(req.headers['content-type'] || ''),
+                hasSignature: Boolean(sig),
+                signatureLen: sig.length,
+                host: String(req.headers.host || ''),
+                xForwardedHost: String(req.headers['x-forwarded-host'] || ''),
+                xForwardedProto: String(req.headers['x-forwarded-proto'] || ''),
+                candidateUrls,
+                paramCount: Object.keys(params).length,
+                paramKeys: Object.keys(params).sort(),
+              })
+            );
             return sendJson(res, 403, { error: 'Geçersiz Twilio imzası' });
           }
         }

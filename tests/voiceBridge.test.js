@@ -63,6 +63,133 @@ test('verifyTwilioSignature accepts valid HMAC-SHA1 and rejects tampered or miss
   assert.equal(verifyTwilioSignature('', url, params, validSig), false);
 });
 
+test('verifyTwilioSignature accepts default port variants (:443/:80) and trimmed auth tokens', () => {
+  const token = 'test-auth-token-12345';
+  const httpsUrl = 'https://example.com/api/voice/twiml';
+  const httpsPortUrl = 'https://example.com:443/api/voice/twiml';
+  const httpUrl = 'http://example.com/api/voice/twiml';
+  const httpPortUrl = 'http://example.com:80/api/voice/twiml';
+  const params = { CallSid: 'CA12345', From: '+905551112233' };
+
+  const sigHttps = computeTwilioSig(token, httpsUrl, params);
+  const sigHttpsPort = computeTwilioSig(token, httpsPortUrl, params);
+  const sigHttp = computeTwilioSig(token, httpUrl, params);
+  const sigHttpPort = computeTwilioSig(token, httpPortUrl, params);
+
+  assert.equal(verifyTwilioSignature(`  ${token}\n`, httpsUrl, params, sigHttpsPort), true);
+  assert.equal(verifyTwilioSignature(token, httpsPortUrl, params, sigHttps), true);
+  assert.equal(verifyTwilioSignature(token, httpUrl, params, sigHttpPort), true);
+  assert.equal(verifyTwilioSignature(token, httpPortUrl, params, sigHttp), true);
+  assert.equal(verifyTwilioSignature(token, 'https://example.com:8443/api/voice/twiml', params, sigHttps), false);
+  assert.equal(verifyTwilioSignature(token, httpsUrl, params, sigHttps + 'z'), false);
+});
+
+test('POST /api/voice/twiml accepts duplicate form keys and :443 default-port signatures', async () => {
+  const authToken = 'twilio-secret-test-key';
+  const prevPublicBase = process.env.PUBLIC_BASE_URL;
+  process.env.PUBLIC_BASE_URL = 'https://public.taksi.test';
+  const { server, baseUrl } = await startTestServer({ twilioAuthToken: ` ${authToken} ` });
+  try {
+    const endpoint = `${baseUrl}/api/voice/twiml`;
+    const sp = new URLSearchParams();
+    sp.append('CallSid', 'CA_DUP');
+    sp.append('Tag', 'zeta');
+    sp.append('Tag', 'alpha');
+    const formBody = sp.toString();
+
+    const sigData = 'https://public.taksi.test:443/api/voice/twimlCallSidCA_DUPTagalphaTagzeta';
+    const validSig = crypto.createHmac('sha1', authToken).update(sigData, 'utf8').digest('base64');
+
+    const okRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': validSig,
+      },
+      body: formBody,
+    });
+    assert.equal(okRes.status, 200);
+
+    // Tampered duplicate value must still be rejected
+    const badRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Twilio-Signature': validSig,
+      },
+      body: 'CallSid=CA_DUP&Tag=zeta&Tag=beta',
+    });
+    assert.equal(badRes.status, 403);
+  } finally {
+    if (prevPublicBase === undefined) {
+      delete process.env.PUBLIC_BASE_URL;
+    } else {
+      process.env.PUBLIC_BASE_URL = prevPublicBase;
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('POST /api/voice/twiml validates against proxy forwarded host candidate while rejecting invalid sigs', async () => {
+  const authToken = 'twilio-proxy-test-key';
+  const prevPublicBase = process.env.PUBLIC_BASE_URL;
+  process.env.PUBLIC_BASE_URL = 'https://primary.run.app';
+  const { server, baseUrl } = await startTestServer({ twilioAuthToken: authToken });
+  try {
+    const endpoint = `${baseUrl}/api/voice/twiml`;
+    const params = { CallSid: 'CA_PROXY', From: '+905551112233' };
+    const formBody = new URLSearchParams(params).toString();
+
+    const altUrl = 'https://alt.run.app/api/voice/twiml';
+    const altSig = computeTwilioSig(authToken, altUrl, params);
+
+    const okRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'alt.run.app',
+        'X-Twilio-Signature': altSig,
+      },
+      body: formBody,
+    });
+    assert.equal(okRes.status, 200);
+
+    const primarySig = computeTwilioSig(authToken, 'https://primary.run.app/api/voice/twiml', params);
+    const primaryRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'alt.run.app',
+        'X-Twilio-Signature': primarySig,
+      },
+      body: formBody,
+    });
+    assert.equal(primaryRes.status, 200);
+
+    const evilSig = computeTwilioSig(authToken, 'https://evil.example/api/voice/twiml', params);
+    const badRes = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-Host': 'alt.run.app',
+        'X-Twilio-Signature': evilSig,
+      },
+      body: formBody,
+    });
+    assert.equal(badRes.status, 403);
+  } finally {
+    if (prevPublicBase === undefined) {
+      delete process.env.PUBLIC_BASE_URL;
+    } else {
+      process.env.PUBLIC_BASE_URL = prevPublicBase;
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 test('POST /api/voice/twiml returns valid ConversationRelay XML and enforces Twilio signature', async () => {
   const authToken = 'twilio-secret-test-key';
   const { server, baseUrl } = await startTestServer({ twilioAuthToken: authToken });
