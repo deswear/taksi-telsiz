@@ -9,6 +9,10 @@ const { DispatchEngine } = require('./dispatchEngine');
 const {
   createSessionStore,
   createRateLimiter,
+  isValidE164,
+  languageForPhone,
+  maskPhone,
+  parseOutboundPrefixes,
   triggerOutboundJudgeCall,
   attachDriverAcceptNotifications,
   verifyTwilioSignature,
@@ -103,6 +107,31 @@ function sendXml(res, statusCode, xml) {
     'X-Content-Type-Options': 'nosniff',
   });
   res.end(body);
+}
+
+// Judges and visitors share one public instance, so nobody's phone number is shown to the others.
+function maskVoicePhones(value) {
+  return JSON.parse(
+    JSON.stringify(value, (key, val) => {
+      if (!val || typeof val !== 'object' || Array.isArray(val)) return val;
+      const out = { ...val };
+      if (out.customerPhone && String(out.source || '').startsWith('twilio-voice')) {
+        out.customerPhone = maskPhone(out.customerPhone);
+      }
+      if (out.callerPhone) out.callerPhone = maskPhone(out.callerPhone);
+      if (out.channel && out.to) out.to = maskPhone(out.to);
+      return out;
+    })
+  );
+}
+
+// The last X-Forwarded-For entry is added by the platform proxy; earlier ones can be forged.
+function resolveClientIp(req) {
+  const chain = String(req.headers['x-forwarded-for'] || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return chain[chain.length - 1] || req.socket.remoteAddress || 'local';
 }
 
 function parseFormEncoded(raw) {
@@ -227,9 +256,19 @@ function createServer(options = {}) {
   const twilioAuthToken = String(
     options.twilioAuthToken !== undefined ? options.twilioAuthToken : (process.env.TWILIO_AUTH_TOKEN || '')
   ).trim();
-  const voiceOptions = options.voiceOptions || {};
+  const messagingJobs = new Set();
+  const voiceOptions = { ...(options.voiceOptions || {}), messagingJobs };
   const outboundLimiter = createRateLimiter(
     options.outboundRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 3 }
+  );
+  const dayMs = 24 * 60 * 60 * 1000;
+  const outboundDailyLimiter = createRateLimiter({
+    windowMs: dayMs,
+    maxRequests: options.outboundDailyLimit || Number(process.env.OUTBOUND_DAILY_LIMIT) || 30,
+  });
+  const outboundNumberLimiter = createRateLimiter({ windowMs: dayMs, maxRequests: 3 });
+  const outboundPrefixes = parseOutboundPrefixes(
+    options.outboundAllowedPrefixes || process.env.OUTBOUND_ALLOWED_PREFIXES
   );
   const unsubscribeConfirmations = attachDriverAcceptNotifications(engine, {
     ...voiceOptions,
@@ -237,7 +276,7 @@ function createServer(options = {}) {
   });
 
   const unsubscribe = engine.subscribe((event) => {
-    const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+    const payload = `event: ${event.type}\ndata: ${JSON.stringify(maskVoicePhones(event))}\n\n`;
     for (const client of sseClients) {
       try {
         client.write(payload);
@@ -308,7 +347,7 @@ function createServer(options = {}) {
       }
 
       if (method === 'GET' && pathname === '/api/state') {
-        return sendJson(res, 200, engine.getState());
+        return sendJson(res, 200, maskVoicePhones(engine.getState()));
       }
 
       if (method === 'GET' && pathname === '/api/stats') {
@@ -322,7 +361,7 @@ function createServer(options = {}) {
           Connection: 'keep-alive',
           'X-Content-Type-Options': 'nosniff',
         });
-        res.write(`event: snapshot\ndata: ${JSON.stringify({ type: 'snapshot', payload: engine.getState() })}\n\n`);
+        res.write(`event: snapshot\ndata: ${JSON.stringify({ type: 'snapshot', payload: maskVoicePhones(engine.getState()) })}\n\n`);
         sseClients.add(res);
         req.on('close', () => sseClients.delete(res));
         return;
@@ -432,7 +471,9 @@ function createServer(options = {}) {
         }
 
         const wsUrl = baseUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:') + '/ws/conversation-relay';
-        const twiml = buildConversationRelayTwiml({ wsUrl, language: 'tr-TR' });
+        const caller = String(params.Direction || '').startsWith('outbound') ? params.To : params.From;
+        const language = languageForPhone(caller) === 'tr' ? 'tr-TR' : 'en-US';
+        const twiml = buildConversationRelayTwiml({ wsUrl, language });
         return sendXml(res, 200, twiml);
       }
 
@@ -453,22 +494,19 @@ function createServer(options = {}) {
           sessionStore: simulateSessionStore,
           confirmationLogs,
         });
-        return sendJson(res, 200, { ...result, sessionCallSid: result.callSid || callSid });
+        return sendJson(res, 200, maskVoicePhones({ ...result, sessionCallSid: result.callSid || callSid }));
       }
 
       if (method === 'GET' && pathname === '/api/voice/logs') {
-        return sendJson(res, 200, { logs: voiceLogs.slice(0, 50) });
+        return sendJson(res, 200, maskVoicePhones({ logs: voiceLogs.slice(0, 50) }));
       }
 
       if (method === 'GET' && pathname === '/api/voice/confirmations') {
-        return sendJson(res, 200, { confirmations: confirmationLogs.slice(0, 50) });
+        return sendJson(res, 200, maskVoicePhones({ confirmations: confirmationLogs.slice(0, 50) }));
       }
 
       if (method === 'POST' && pathname === '/api/voice/outbound-call') {
-        const clientIp = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'local')
-          .split(',')[0]
-          .trim();
-        const rate = outboundLimiter(clientIp);
+        const rate = outboundLimiter(resolveClientIp(req));
         if (!rate.allowed) {
           return sendJson(res, 429, {
             error: `Çok fazla arama denemesi. ${rate.retryAfterSec} sn sonra tekrar deneyin.`,
@@ -476,12 +514,29 @@ function createServer(options = {}) {
           });
         }
         const body = await readJsonBody(req);
+        const to = String(body.to || '').trim();
+        if (isValidE164(to)) {
+          if (!outboundPrefixes.some((prefix) => to.startsWith(prefix))) {
+            return sendJson(res, 403, {
+              error: `Outbound demo calls are limited to ${outboundPrefixes.join(', ')} numbers.`,
+            });
+          }
+          const numberRate = outboundNumberLimiter(to);
+          const dailyRate = numberRate.allowed ? outboundDailyLimiter('all') : numberRate;
+          if (!dailyRate.allowed) {
+            return sendJson(res, 429, {
+              error: 'Daily demo call limit reached. Please call the hotline number instead.',
+              retryAfterSec: dailyRate.retryAfterSec,
+            });
+          }
+        }
         const baseUrl = resolvePublicBaseUrl(req);
         const twimlUrl = `${baseUrl}/api/voice/twiml`;
         const wsUrl = baseUrl.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:') + '/ws/conversation-relay';
-        const twiml = buildConversationRelayTwiml({ wsUrl, language: 'tr-TR' });
+        const wantsTurkish = body.language ? body.language === 'tr' : languageForPhone(to) === 'tr';
+        const twiml = buildConversationRelayTwiml({ wsUrl, language: wantsTurkish ? 'tr-TR' : 'en-US' });
         const callResult = await triggerOutboundJudgeCall({
-          to: body.to || '',
+          to,
           twimlUrl,
           twiml,
           options: voiceOptions,
@@ -530,6 +585,15 @@ function createServer(options = {}) {
     voiceLogs,
     confirmationLogs,
     sessionStore,
+    // Unsigned sockets (the browser simulator) still work, but can never trigger a text message.
+    verifyUpgrade(req) {
+      if (!twilioAuthToken) return true;
+      const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+      const signature = String(req.headers['x-twilio-signature'] || '');
+      return resolveTwilioCandidateUrls(req, reqUrl).some((url) =>
+        verifyTwilioSignature(twilioAuthToken, url.replace(/^http/, 'ws'), {}, signature)
+      );
+    },
   });
 
   const originalClose = server.close.bind(server);

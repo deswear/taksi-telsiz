@@ -545,7 +545,7 @@
             intent: 'ws-reply',
             urgency: /acil|emergency/i.test(msg.token || '') ? 'emergency' : 'normal',
             engineSource: 'ws-conversation-relay',
-            language: /taxi|emergency/i.test(msg.token || '') ? 'en' : 'tr',
+            language: String(msg.lang || '').startsWith('en') ? 'en' : 'tr',
             replyText: msg.token || '',
           });
           setStatus(formStatus, 'WS reply received.', 'ok');
@@ -643,7 +643,7 @@
         const resp = await fetch('/api/voice/outbound-call', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ to: phone }),
+          body: JSON.stringify({ to: phone, language: currentLang }),
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);

@@ -2,14 +2,14 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Twilio Voice AI Hackathon (Track 1: Voice AI Agent / Utility Hotline):** Added zero-dependency **Twilio ConversationRelay** phone integration (`src/voiceBridge.js`), native RFC 6455 WebSocket (`/ws/conversation-relay`), multi-turn **Gemini (`gemini-3.8-flash`)** JSON intent extraction with deterministic fallback, `crypto.timingSafeEqual` HMAC-SHA1 signature verification (`GET/POST /api/voice/twiml`), interactive judge simulator (`/voice-demo.html`), Render env blueprint ([render.yaml](render.yaml)), and Devpost copy ([DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)).
+> **Twilio Voice AI Hackathon (Track 1: Voice AI Agent / Utility Hotline):** Added zero-dependency **Twilio ConversationRelay** phone integration (`src/voiceBridge.js`), native RFC 6455 WebSocket (`/ws/conversation-relay`), multi-turn **Gemini Flash** JSON intent extraction with deterministic fallback, `crypto.timingSafeEqual` HMAC-SHA1 signature verification (`GET/POST /api/voice/twiml`), interactive judge simulator (`/voice-demo.html`), Render env blueprint ([render.yaml](render.yaml)), and Devpost copy ([DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)).
 
 ![TaksiTelsiz — Dispatch & PTT Radar (Swiss Transit Map)](docs/swiss-hero.png)
 
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
 - **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
-- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (`17/17` birim, entegrasyon ve güvenlik testi yeşil, katı CSP korumalı)
+- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (91 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
@@ -45,7 +45,7 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 ```powershell
 npm test
 ```
-*(17/17 adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
+*(91 test: adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
 
 ## 5. Canlıya Alma & Durak Pilotu
 - **GitHub Pages (Sunucusuz Simülatör):** Depo kökündeki [index.html](index.html) ve [.nojekyll](.nojekyll) ile `https://deswear.github.io/taksi-telsiz/` üzerinde doğrudan çalışır.
