@@ -39,6 +39,52 @@ function encodeMaskedClientTextFrame(text) {
   return Buffer.concat([header, maskKey, masked]);
 }
 
+// Opens a relay socket, sends the frames in order and resolves once `expected` replies arrived.
+function relayExchange({ port, frames, expected, headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const replies = [];
+    const socket = net.createConnection({ host: '127.0.0.1', port });
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error(`relayExchange timed out with ${replies.length} replies`));
+    }, 4000);
+    let upgraded = false;
+    let rx = Buffer.alloc(0);
+    socket.on('connect', () => {
+      const extra = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join('');
+      socket.write(
+        `GET /ws/conversation-relay HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\n` +
+          `Connection: Upgrade\r\nSec-WebSocket-Key: ${crypto.randomBytes(16).toString('base64')}\r\n` +
+          `Sec-WebSocket-Version: 13\r\n${extra}\r\n`
+      );
+    });
+    socket.on('data', (chunk) => {
+      rx = Buffer.concat([rx, chunk]);
+      if (!upgraded) {
+        const end = rx.indexOf('\r\n\r\n');
+        if (end === -1) return;
+        upgraded = true;
+        rx = rx.subarray(end + 4);
+        for (const frame of frames) socket.write(encodeMaskedClientTextFrame(JSON.stringify(frame)));
+      }
+      const parsed = parseWsFrames(rx);
+      rx = parsed.remaining;
+      for (const frame of parsed.frames) {
+        if (frame.opcode === 0x1) replies.push(JSON.parse(frame.payload.toString('utf8')));
+      }
+      if (replies.length >= expected) {
+        clearTimeout(timer);
+        socket.destroy();
+        resolve(replies);
+      }
+    });
+    socket.on('error', (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
 async function startTestServer(options = {}) {
   const { server, engine } = createServer({
     engineOptions: { offerTimeoutMs: 5000 },
@@ -685,56 +731,247 @@ test('isValidE164 and POST /api/voice/outbound-call enforce validation, dry-run,
   }
 });
 
-test('Voice dispatch and driver acceptance send Twilio WhatsApp/SMS confirmations with plate and map link', async () => {
-  const sentMessages = [];
-  const mockFetch = async (url, init) => {
-    sentMessages.push({ url, body: init.body });
-    return {
-      ok: true,
-      async json() {
-        return { sid: `SM-MOCK-${sentMessages.length}` };
-      },
-    };
+function messagingMock() {
+  const sent = [];
+  return {
+    sent,
+    async fetchFn(url, init) {
+      sent.push({ url: String(url), body: String(init.body) });
+      return { ok: true, async json() { return { sid: `SM-MOCK-${sent.length}` }; } };
+    },
   };
-  const { server, engine, baseUrl } = await startTestServer({
+}
+
+test('A signed Twilio call sends WhatsApp confirmations on offer and on driver acceptance', async () => {
+  const token = 'relay-secret';
+  const mock = messagingMock();
+  const { server, engine, baseUrl, port } = await startTestServer({
+    twilioAuthToken: token,
     voiceOptions: {
       apiKey: '',
       twilioAccountSid: 'AC00000000000000000000000000000000',
       twilioAuthToken: 'mock-auth-token',
       twilioWhatsappFrom: '+14155238886',
-      fetchFn: mockFetch,
+      fetchFn: mock.fetchFn,
     },
   });
   try {
-    const simRes = await fetch(`${baseUrl}/api/voice/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        utterance: 'Taksim İstiklal Caddesi No 42 önünden taksi lazım',
-        callerPhone: '+905551112233',
-        callSid: 'CA-CONFIRM-1',
-      }),
+    const wsUrl = `ws://127.0.0.1:${port}/ws/conversation-relay`;
+    await relayExchange({
+      port,
+      expected: 1,
+      headers: { 'X-Twilio-Signature': computeTwilioSig(token, wsUrl, {}) },
+      frames: [
+        { type: 'setup', accountSid: 'AC1', callSid: 'CA-CONFIRM-1', from: '+905551112233', to: '+15550001111' },
+        { type: 'prompt', voicePrompt: 'Taksim İstiklal Caddesi No 42 önünden taksi lazım', lang: 'tr-TR' },
+      ],
     });
-    assert.equal(simRes.status, 200);
-    const simData = await simRes.json();
-    assert.ok(simData.confirmation);
-    assert.equal(simData.confirmation.sent, true);
-    assert.equal(simData.confirmation.channel, 'whatsapp');
-    assert.match(simData.confirmation.body, /https:\/\/www\.google\.com\/maps|https:\/\/maps\.google\.com/);
-    assert.ok(simData.confirmation.body.includes(simData.job.offeredDriverName));
-
-    // Trigger driver acceptance -> automatic second WhatsApp confirmation
-    engine.acceptJob(simData.job.id, simData.job.offeredDriverId);
+    const job = engine.getState().jobs[0];
+    engine.acceptJob(job.id, job.offeredDriverId);
     await new Promise((resolve) => setTimeout(resolve, 40));
 
-    assert.equal(sentMessages.length, 2);
-    assert.match(sentMessages[0].url, /\/Messages\.json$/);
-    assert.match(sentMessages[0].body, /whatsapp%3A%2B905551112233/);
-    assert.match(sentMessages[1].url, /\/Messages\.json$/);
+    assert.equal(mock.sent.length, 2);
+    assert.match(mock.sent[0].url, /\/Messages\.json$/);
+    assert.match(mock.sent[0].body, /whatsapp%3A%2B905551112233/);
 
     const confData = await (await fetch(`${baseUrl}/api/voice/confirmations`)).json();
     assert.equal(confData.confirmations.length, 2);
     assert.match(confData.confirmations[0].body, /kabul etti/);
+    assert.match(confData.confirmations[1].body, /https:\/\/www\.google\.com\/maps|https:\/\/maps\.google\.com/);
+    assert.ok(confData.confirmations[1].body.includes(job.offeredDriverName));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Simulator, unsigned sockets and forged job sources never send a real message', async () => {
+  const mock = messagingMock();
+  const { server, engine, baseUrl, port } = await startTestServer({
+    twilioAuthToken: 'relay-secret',
+    voiceOptions: {
+      apiKey: '',
+      twilioAccountSid: 'AC00000000000000000000000000000000',
+      twilioAuthToken: 'mock-auth-token',
+      twilioSmsFrom: '+14155550100',
+      fetchFn: mock.fetchFn,
+    },
+  });
+  const post = (path, body) =>
+    fetch(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then((res) => res.json());
+  try {
+    const sim = await post('/api/voice/simulate', {
+      utterance: 'Taksim İstiklal Caddesi No 42 önünden taksi lazım',
+      callerPhone: '+905551112233',
+    });
+    assert.equal(sim.confirmation.mode, 'dry-run');
+    assert.ok(sim.confirmation.body.includes(sim.job.offeredDriverName));
+
+    await relayExchange({
+      port,
+      expected: 1,
+      frames: [
+        { type: 'setup', accountSid: 'AC1', callSid: 'CA-FAKE', from: '+905551112244' },
+        { type: 'prompt', voicePrompt: 'Kadıköy İskele Meydanı önünden taksi lazım' },
+      ],
+    });
+    await post('/api/jobs', {
+      customerText: 'Galata Kulesi',
+      customerPhone: '+905551112255',
+      source: 'twilio-voice',
+    });
+
+    for (const job of engine.getState().jobs) {
+      if (job.status === 'OFFERED') engine.acceptJob(job.id, job.offeredDriverId);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(mock.sent.length, 0);
+
+    // Public endpoints must not reveal the numbers either.
+    for (const path of ['/api/state', '/api/voice/logs', '/api/voice/confirmations']) {
+      assert.doesNotMatch(await (await fetch(`${baseUrl}${path}`)).text(), /9055511122\d\d/, path);
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Outbound demo calls: forged IPs, daily cap, per-number cap, country list, language and time limit', async () => {
+  const calls = [];
+  const { server, baseUrl } = await startTestServer({
+    outboundRateLimit: { windowMs: 60_000, maxRequests: 20 },
+    outboundDailyLimit: 5,
+    voiceOptions: {
+      twilioAccountSid: 'AC00000000000000000000000000000000',
+      twilioAuthToken: 'mock-auth-token',
+      twilioSmsFrom: '+15550009999',
+      async fetchFn(_url, init) {
+        calls.push(new URLSearchParams(init.body));
+        return { ok: true, async json() { return { sid: 'CA-1' }; } };
+      },
+    },
+  });
+  const dial = (to, extra = {}, xff = '9.9.9.9') =>
+    fetch(`${baseUrl}/api/voice/outbound-call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': xff },
+      body: JSON.stringify({ to, ...extra }),
+    }).then((res) => res.status);
+  try {
+    assert.equal(await dial('+88213000000'), 403);
+    assert.equal(calls.length, 0);
+
+    assert.equal(await dial('+14155550101'), 200);
+    assert.equal(calls[0].get('TimeLimit'), '300');
+    assert.match(calls[0].get('Twiml'), /<ConversationRelay [^>]*language="en-US"[^>]*dtmfDetection="true"/);
+    assert.equal(await dial('+905551112233'), 200);
+    assert.match(calls[1].get('Twiml'), /<ConversationRelay [^>]*language="tr-TR"/);
+    assert.equal(await dial('+905551112233', { language: 'en' }), 200);
+    assert.match(calls[2].get('Twiml'), /<ConversationRelay [^>]*language="en-US"/);
+    assert.equal(await dial('+905551112233'), 200);
+    assert.equal(await dial('+905551112233'), 429, 'fourth call to one number');
+    assert.equal(await dial('+14155550102'), 200);
+    assert.equal(await dial('+14155550103'), 429, 'daily cap');
+    assert.equal(calls.length, 5);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+
+  const { server: ipServer, baseUrl: ipUrl } = await startTestServer({
+    outboundRateLimit: { windowMs: 60_000, maxRequests: 1 },
+    voiceOptions: { twilioAccountSid: '', twilioAuthToken: '', twilioSmsFrom: '' },
+  });
+  try {
+    const statuses = [];
+    for (const forged of ['1.1.1.1', '2.2.2.2']) {
+      const res = await fetch(`${ipUrl}/api/voice/outbound-call`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `${forged}, 9.9.9.9` },
+        body: JSON.stringify({ to: '+14155550101' }),
+      });
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses, [200, 429]);
+  } finally {
+    await new Promise((resolve) => ipServer.close(resolve));
+  }
+});
+
+test('Relay: key 1 / 2 switches the language, replies carry lang, Twilio never gets the info frame', async () => {
+  const { server, port } = await startTestServer({ voiceOptions: { apiKey: '' } });
+  try {
+    const replies = await relayExchange({
+      port,
+      expected: 5,
+      frames: [
+        { type: 'setup', accountSid: 'AC1', callSid: 'CA-LANG', from: '+14155550199', to: '+15550001111' },
+        { type: 'prompt', voicePrompt: '42 Main Avenue', lang: 'en-US' },
+        { type: 'interrupt', utteranceUntilInterrupt: 'Taxi' },
+        { type: 'dtmf', digit: '1' },
+        { type: 'prompt', voicePrompt: 'Merhaba, bir taksi istiyorum', lang: 'tr-TR' },
+        { type: 'dtmf', digit: '9' },
+      ],
+    });
+    assert.ok(replies.every((msg) => msg.type !== 'info'));
+    assert.deepEqual(replies.find((msg) => msg.type === 'language'), {
+      type: 'language',
+      ttsLanguage: 'tr-TR',
+      transcriptionLanguage: 'tr-TR',
+    });
+    const texts = replies.filter((msg) => msg.type === 'text');
+    assert.equal(texts.find((msg) => /42 Main Avenue/.test(msg.token)).lang, 'en-US');
+    assert.ok(texts.some((msg) => /Türkçe devam/.test(msg.token)));
+    assert.equal(texts.find((msg) => /Acil durum/.test(msg.token)).lang, 'tr-TR');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('Relay ends a session that runs past the maximum length', async () => {
+  const { server, port } = await startTestServer({ voiceOptions: { apiKey: '', maxSessionMs: 50 } });
+  try {
+    const replies = await relayExchange({ port, expected: 1, frames: [{ type: 'setup', callSid: 'CA-LONG' }] });
+    assert.deepEqual(replies, [{ type: 'end' }]);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('No taxi is sent when Gemini says dispatch without an address, and cancel cancels the real job', async () => {
+  const llm = [
+    { intent: 'dispatch', language: 'en', address: '', urgency: 'normal', replyText: 'On the way!' },
+    { intent: 'dispatch', language: 'en', address: 'Galata Tower', urgency: 'normal', replyText: 'ok' },
+    { intent: 'cancel', language: 'en', address: '', urgency: 'normal', replyText: 'No ride was sent.' },
+  ];
+  const { server, engine, baseUrl } = await startTestServer({
+    voiceOptions: {
+      apiKey: 'mock-gemini-key',
+      async fetchFn() {
+        const text = JSON.stringify(llm.shift());
+        return { ok: true, async json() { return { candidates: [{ content: { parts: [{ text }] } }] }; } };
+      },
+    },
+  });
+  const say = (utterance) =>
+    fetch(`${baseUrl}/api/voice/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ utterance, callSid: 'CA-NOADDR' }),
+    }).then((res) => res.json());
+  try {
+    const first = await say('Hello, I need a taxi');
+    assert.equal(first.intent, 'clarify');
+    assert.equal(first.job, null);
+    assert.match(first.replyText, /pickup street/);
+
+    const second = await say('Galata Tower');
+    assert.equal(second.intent, 'dispatch');
+    const third = await say('Never mind, cancel it');
+    assert.match(third.replyText, /has been cancelled/);
+    assert.equal(engine.getState().jobs.find((j) => j.id === second.job.id).status, 'CANCELLED');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

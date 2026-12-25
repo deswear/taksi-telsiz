@@ -37,6 +37,28 @@ function createRateLimiter({ windowMs = 10 * 60 * 1000, maxRequests = 3 } = {}) 
   };
 }
 
+const DEFAULT_OUTBOUND_PREFIXES = ['+1', '+44', '+90'];
+const MAX_RELAY_SESSION_MS = 5 * 60 * 1000;
+
+// Turkish numbers get a Turkish line, everyone else an English one. Callers can switch with 1 / 2.
+function languageForPhone(phone) {
+  return String(phone || '').trim().startsWith('+90') ? 'tr' : 'en';
+}
+
+function maskPhone(phone) {
+  const clean = String(phone || '').trim();
+  if (clean.length < 7) return clean;
+  return `${clean.slice(0, 3)}${'*'.repeat(clean.length - 5)}${clean.slice(-2)}`;
+}
+
+function parseOutboundPrefixes(raw) {
+  const list = String(raw || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => /^\+\d{1,14}$/.test(item));
+  return list.length > 0 ? list : DEFAULT_OUTBOUND_PREFIXES;
+}
+
 function recordConfirmationLog(confirmationLogs, entry) {
   if (!Array.isArray(confirmationLogs)) return;
   confirmationLogs.unshift(entry);
@@ -208,6 +230,7 @@ async function triggerOutboundJudgeCall({ to, twimlUrl, twiml, options = {} }) {
   const formFields = {
     To: normalizedTo,
     From: fromNumber,
+    TimeLimit: String(Math.round(MAX_RELAY_SESSION_MS / 1000)),
   };
   const inlineTwiml = typeof twiml === 'string' ? twiml.trim() : '';
   if (inlineTwiml) {
@@ -252,13 +275,15 @@ async function triggerOutboundJudgeCall({ to, twimlUrl, twiml, options = {} }) {
 
 function attachDriverAcceptNotifications(engine, options = {}) {
   const confirmationLogs = Array.isArray(options.confirmationLogs) ? options.confirmationLogs : [];
+  const messagingJobs = options.messagingJobs || new Set();
   const notifiedJobs = new Set();
 
   return engine.subscribe((event) => {
     if (!event || (event.type !== 'job_accepted' && event.type !== 'job_updated') || !event.payload) return;
     const job = event.payload;
     if (job.status !== 'ACCEPTED') return;
-    if (!String(job.source || '').startsWith('twilio-voice')) return;
+    // Only jobs opened by a verified phone call may text the caller; job.source is client-supplied.
+    if (!messagingJobs.has(job.id)) return;
     if (!isValidE164(job.customerPhone)) return;
     if (notifiedJobs.has(job.id)) return;
     notifiedJobs.add(job.id);
@@ -419,11 +444,18 @@ function verifyTwilioSignature(authToken, fullUrl, params, signatureHeader) {
   return false;
 }
 
+const WELCOME_GREETINGS = {
+  'tr-TR':
+    'TaksiTelsiz sesli sevk hattına hoş geldiniz. Konumunuzu veya acil durumunuzu söyleyebilirsiniz. For English, press 2.',
+  'en-US':
+    'Welcome to TaksiTelsiz taxi dispatch. Tell me your pickup address, or press 9 for an emergency. Türkçe için 1 tuşuna basın.',
+};
+
 function buildConversationRelayTwiml({
   wsUrl,
-  welcomeGreeting = 'TaksiTelsiz sesli sevk hattına hoş geldiniz. Konumunuzu veya acil durumunuzu söyleyebilirsiniz.',
   language = 'tr-TR',
-  secondaryLanguage = 'en-US',
+  secondaryLanguage = language === 'en-US' ? 'tr-TR' : 'en-US',
+  welcomeGreeting = WELCOME_GREETINGS[language] || WELCOME_GREETINGS['en-US'],
 } = {}) {
   const safeUrl = escapeXml(wsUrl || '');
   const safeGreeting = escapeXml(welcomeGreeting);
@@ -438,7 +470,7 @@ function buildConversationRelayTwiml({
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
     '<Response>\n' +
     '  <Connect>\n' +
-    `    <ConversationRelay url="${safeUrl}" welcomeGreeting="${safeGreeting}" language="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" interruptible="true"${langChildren}\n` +
+    `    <ConversationRelay url="${safeUrl}" welcomeGreeting="${safeGreeting}" language="${safeLang}" ttsProvider="Google" transcriptionProvider="Deepgram" dtmfDetection="true" interruptible="true"${langChildren}\n` +
     '  </Connect>\n' +
     '</Response>'
   );
@@ -451,9 +483,9 @@ function detectLanguage(utterance) {
   return 'tr';
 }
 
-function fallbackExtractIntent(utterance, session = null) {
+function fallbackExtractIntent(utterance, session = null, languageHint = '') {
   const text = String(utterance || '').trim();
-  const language = detectLanguage(text);
+  const language = languageHint === 'en' || languageHint === 'tr' ? languageHint : detectLanguage(text);
 
   if (!text) {
     return {
@@ -515,7 +547,7 @@ function fallbackExtractIntent(utterance, session = null) {
   // Strip emergency/request-only phrasing when checking if caller gave an actual place
   const strippedCheck = text
     .replace(
-      /\b(acil|taksi|laz[ıi]m|g[öo]nder|g[öo]nderin|yard[ıi]m|imdat|lütfen|please|send|a|need|taxi|help|emergency|sos|now|hemen|bir|ara[çc]|istiyorum|çağır|call)\b/gi,
+      /\b(acil|taksi|laz[ıi]m|g[öo]nder|g[öo]nderin|yard[ıi]m|imdat|lütfen|please|send|a|need|taxi|help|emergency|sos|now|hemen|bir|ara[çc]|istiyorum|çağır|call|hello|hi|hey|i|me|my|to|the|can|could|you|get|want|would|like|order|book|cab|ride|merhaba|selam)\b/gi,
       ''
     )
     .replace(/[.,!?;:\s-]+/g, '');
@@ -612,8 +644,8 @@ function normalizeGeminiPayload(rawObj, fallback) {
   };
 }
 
-async function extractDispatchIntent(utterance, options = {}, session = null) {
-  const fallback = fallbackExtractIntent(utterance, session);
+async function extractDispatchIntent(utterance, options = {}, session = null, languageHint = '') {
+  const fallback = fallbackExtractIntent(utterance, session, languageHint);
   const apiKey = options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY;
   const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   const fetchFn = options.fetchFn || globalThis.fetch;
@@ -632,7 +664,10 @@ async function extractDispatchIntent(utterance, options = {}, session = null) {
     'Return strict JSON with keys: intent ("dispatch"|"sos"|"status"|"clarify"|"cancel"), language ("tr"|"en"), ' +
     'address (string), urgency ("normal"|"emergency"), landmark (string), passengerNote (string), replyText (short spoken reply in caller language). ' +
     'Mark accidents, injuries, earthquakes, medical emergencies, or danger as intent="sos" and urgency="emergency". ' +
-    'If the caller asks about an existing ride ("where is my taxi", "taksime ne oldu"), use intent="status".';
+    'If the caller asks about an existing ride ("where is my taxi", "taksime ne oldu"), use intent="status". ' +
+    'Never invent a pickup location: if the caller has not given one, use intent="clarify", leave address empty and ask for it in replyText.' +
+    (languageHint === 'en' ? ' The caller speaks English; write replyText in English.' : '') +
+    (languageHint === 'tr' ? ' The caller speaks Turkish; write replyText in Turkish.' : '');
 
   const recentHistory = session && Array.isArray(session.history) ? session.history.slice(-6) : [];
   const contents = [];
@@ -773,6 +808,7 @@ async function handleVoiceUtterance({
   voiceLogs = null,
   sessionStore = null,
   confirmationLogs = null,
+  allowMessaging = false,
 }) {
   const tStart = performance.now();
   const safeUtterance = String(utterance || '').trim().slice(0, 500);
@@ -781,7 +817,7 @@ async function handleVoiceUtterance({
   const session = getOrCreateSession(sessionStore, safeCallSid, safeCallerPhone);
 
   const tExtractStart = performance.now();
-  const extracted = await extractDispatchIntent(safeUtterance, options, session);
+  const extracted = await extractDispatchIntent(safeUtterance, options, session, languageHint);
   const extractMs = Math.round((performance.now() - tExtractStart) * 100) / 100;
 
   const language = languageHint === 'en' || languageHint === 'tr' ? languageHint : extracted.language;
@@ -791,6 +827,14 @@ async function handleVoiceUtterance({
   let sosAlert = null;
   let replyText = extracted.replyText;
   let resolvedIntent = isEmergency ? 'sos' : extracted.intent;
+  if (resolvedIntent === 'dispatch' && !extracted.address) {
+    // The model wants to dispatch but heard no pickup point: ask instead of sending a taxi nowhere.
+    resolvedIntent = 'clarify';
+    replyText =
+      language === 'en'
+        ? 'Sure. What is your pickup street, building number, or landmark?'
+        : 'Tabii. Aracın geleceği cadde, bina numarası veya yakın bir noktayı söyler misiniz?';
+  }
 
   const tDispatchStart = performance.now();
   if (isEmergency) {
@@ -821,7 +865,7 @@ async function handleVoiceUtterance({
         driverId,
         lat,
         lng,
-        note: `Sesli SOS (${safeCallerPhone || safeCallSid}): ${safeUtterance || emergencyText}`.slice(0, 240),
+        note: `Sesli SOS (${maskPhone(safeCallerPhone) || safeCallSid}): ${safeUtterance || emergencyText}`.slice(0, 240),
         silent: false,
       });
     }
@@ -837,10 +881,10 @@ async function handleVoiceUtterance({
           ? 'Emergency alert triggered and escalated to station dispatch.'
           : 'Acil durum alarmı açıldı ve durak dispeçerine aktarıldı.';
     }
-  } else if (extracted.intent === 'status') {
+  } else if (resolvedIntent === 'status') {
     job = findJobForStatus(engine, session, safeCallerPhone);
     replyText = buildStatusReply(job, language);
-  } else if (extracted.intent === 'dispatch') {
+  } else if (resolvedIntent === 'dispatch') {
     const customerText = extracted.address || safeUtterance;
     job = engine.createJob({
       customerText,
@@ -863,10 +907,23 @@ async function handleVoiceUtterance({
           ? 'All taxis are currently busy. Your request has been queued for the station dispatcher.'
           : 'Şu an tüm araçlar dolu. Talebiniz durak dispeçer ekranına aktarıldı.';
     }
-  } else if (extracted.intent === 'clarify') {
+  } else if (resolvedIntent === 'clarify') {
     session.pendingIntent = 'dispatch';
-  } else if (extracted.intent === 'cancel') {
+  } else if (resolvedIntent === 'cancel') {
     session.pendingIntent = null;
+    const active = session.activeJobId
+      ? engine.getState().jobs.find((j) => j.id === session.activeJobId)
+      : null;
+    if (active && active.status !== 'COMPLETED' && active.status !== 'CANCELLED') {
+      job = engine.cancelJob(active.id, 'Arayan iptal etti');
+      session.activeJobId = null;
+      replyText = language === 'en' ? 'Your taxi request has been cancelled.' : 'Taksi talebiniz iptal edildi.';
+    } else {
+      replyText =
+        language === 'en'
+          ? 'Understood. There is no active taxi request to cancel.'
+          : 'Anlaşıldı. İptal edilecek aktif bir taksi talebiniz yok.';
+    }
   }
   const dispatchMs = Math.round((performance.now() - tDispatchStart) * 100) / 100;
 
@@ -877,11 +934,13 @@ async function handleVoiceUtterance({
   if (job && (resolvedIntent === 'dispatch' || resolvedIntent === 'sos') && isValidE164(safeCallerPhone)) {
     const channel = options.twilioWhatsappFrom || process.env.TWILIO_WHATSAPP_FROM ? 'whatsapp' : 'sms';
     const body = buildConfirmationMessage(job, 'offered', language);
+    if (allowMessaging && options.messagingJobs) options.messagingJobs.add(job.id);
     confirmation = await sendTwilioConfirmation({
       to: safeCallerPhone,
       body,
       channel,
-      options,
+      // Without a verified call the number is just form input, so only a preview is produced.
+      options: allowMessaging ? options : { ...options, twilioAccountSid: '' },
       confirmationLogs,
     });
   }
@@ -1005,6 +1064,8 @@ function parseWsFrames(buffer, maxFrameBytes = MAX_WS_FRAME_BYTES) {
   return { frames, remaining: buffer.subarray(offset) };
 }
 
+const LANGUAGE_CODES = { tr: 'tr-TR', en: 'en-US' };
+
 function attachConversationRelayWs(server, engine, options = {}) {
   const activeSockets = new Set();
   const voiceLogs = Array.isArray(options.voiceLogs) ? options.voiceLogs : [];
@@ -1017,6 +1078,15 @@ function attachConversationRelayWs(server, engine, options = {}) {
     }
   }
 
+  function sendReply(socket, result) {
+    sendJsonFrame(socket, {
+      type: 'text',
+      token: result.replyText,
+      lang: LANGUAGE_CODES[result.language] || LANGUAGE_CODES.tr,
+      last: true,
+    });
+  }
+
   async function handleRelayMessage(socket, sessionMeta, msg) {
     if (!msg || typeof msg !== 'object') return;
 
@@ -1024,21 +1094,27 @@ function attachConversationRelayWs(server, engine, options = {}) {
       sessionMeta.callSid = String(msg.callSid || sessionMeta.callSid).slice(0, 64);
       sessionMeta.from = String(msg.from || '').slice(0, 32);
       sessionMeta.to = String(msg.to || '').slice(0, 32);
-      getOrCreateSession(sessionStore, sessionMeta.callSid, sessionMeta.from);
+      sessionMeta.isTwilio = Boolean(msg.accountSid);
+      // On outbound calls the person on the line is `to`, not `from`.
+      sessionMeta.customer = String(msg.direction || '').startsWith('outbound') ? sessionMeta.to : sessionMeta.from;
+      getOrCreateSession(sessionStore, sessionMeta.callSid, sessionMeta.customer);
       return;
     }
 
     if (msg.type === 'interrupt') {
-      const session = getOrCreateSession(sessionStore, sessionMeta.callSid, sessionMeta.from);
+      const session = getOrCreateSession(sessionStore, sessionMeta.callSid, sessionMeta.customer);
       session.bargeInCount += 1;
       if (typeof msg.utteranceUntilInterrupt === 'string' && msg.utteranceUntilInterrupt.trim()) {
         pushSessionHistory(session, 'assistant', `[interrupted] ${msg.utteranceUntilInterrupt}`);
       }
-      sendJsonFrame(socket, {
-        type: 'info',
-        event: 'barge_in_acked',
-        bargeInCount: session.bargeInCount,
-      });
+      // Browser simulator only: Twilio rejects message types it does not know.
+      if (!sessionMeta.isTwilio) {
+        sendJsonFrame(socket, {
+          type: 'info',
+          event: 'barge_in_acked',
+          bargeInCount: session.bargeInCount,
+        });
+      }
       return;
     }
 
@@ -1047,23 +1123,36 @@ function attachConversationRelayWs(server, engine, options = {}) {
       const result = await handleVoiceUtterance({
         engine,
         utterance,
-        callerPhone: sessionMeta.from,
+        callerPhone: sessionMeta.customer,
         callSid: sessionMeta.callSid,
+        languageHint: sessionMeta.language || String(msg.lang || '').slice(0, 2).toLowerCase(),
+        allowMessaging: sessionMeta.verified,
         options,
         voiceLogs,
         confirmationLogs,
         sessionStore,
       });
-      sendJsonFrame(socket, {
-        type: 'text',
-        token: result.replyText,
-        last: true,
-      });
+      sendReply(socket, result);
       return;
     }
 
     if (msg.type === 'dtmf') {
       const digit = String(msg.digit || '').trim();
+      if (digit === '1' || digit === '2') {
+        sessionMeta.language = digit === '1' ? 'tr' : 'en';
+        const code = LANGUAGE_CODES[sessionMeta.language];
+        sendJsonFrame(socket, { type: 'language', ttsLanguage: code, transcriptionLanguage: code });
+        sendJsonFrame(socket, {
+          type: 'text',
+          token:
+            sessionMeta.language === 'tr'
+              ? 'Türkçe devam ediyoruz. Adresinizi söyleyebilirsiniz.'
+              : 'Continuing in English. Please tell me your pickup address.',
+          lang: code,
+          last: true,
+        });
+        return;
+      }
       if (digit === '9' || digit === '0') {
         const phrase =
           digit === '9'
@@ -1072,18 +1161,16 @@ function attachConversationRelayWs(server, engine, options = {}) {
         const result = await handleVoiceUtterance({
           engine,
           utterance: digit === '9' ? `${phrase} ${engine.station.name}` : phrase,
-          callerPhone: sessionMeta.from,
+          callerPhone: sessionMeta.customer,
           callSid: sessionMeta.callSid,
+          languageHint: sessionMeta.language || (sessionMeta.isTwilio ? languageForPhone(sessionMeta.customer) : ''),
+          allowMessaging: sessionMeta.verified,
           options: digit === '9' ? { ...options, apiKey: '' } : options,
           voiceLogs,
           confirmationLogs,
           sessionStore,
         });
-        sendJsonFrame(socket, {
-          type: 'text',
-          token: result.replyText,
-          last: true,
-        });
+        sendReply(socket, result);
       }
     }
   }
@@ -1126,7 +1213,17 @@ function attachConversationRelayWs(server, engine, options = {}) {
       callSid: `ws-${crypto.randomUUID().slice(0, 8)}`,
       from: '',
       to: '',
+      customer: '',
+      language: '',
+      isTwilio: false,
+      verified: typeof options.verifyUpgrade === 'function' ? options.verifyUpgrade(req) : true,
     };
+    // Caps the per-minute bill of a call that nobody hangs up.
+    const sessionTimer = setTimeout(() => {
+      sendJsonFrame(socket, { type: 'end' });
+      if (!socket.destroyed) socket.end();
+    }, options.maxSessionMs || MAX_RELAY_SESSION_MS);
+    if (typeof sessionTimer.unref === 'function') sessionTimer.unref();
     let rxBuffer = head && head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);
 
     const processBuffer = () => {
@@ -1187,7 +1284,10 @@ function attachConversationRelayWs(server, engine, options = {}) {
       processBuffer();
     });
 
-    const cleanup = () => activeSockets.delete(socket);
+    const cleanup = () => {
+      clearTimeout(sessionTimer);
+      activeSockets.delete(socket);
+    };
     socket.on('close', cleanup);
     socket.on('error', cleanup);
   });
@@ -1211,6 +1311,9 @@ function attachConversationRelayWs(server, engine, options = {}) {
 
 module.exports = {
   escapeXml,
+  languageForPhone,
+  maskPhone,
+  parseOutboundPrefixes,
   isValidE164,
   createRateLimiter,
   buildConfirmationMessage,
