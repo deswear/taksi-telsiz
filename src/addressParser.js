@@ -121,7 +121,6 @@
       return {
         googleUrl: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`,
         yandexUrl: `https://yandex.com.tr/maps/?rtext=~${lat},${lng}&rtt=auto`,
-        yandexNaviUrl: `yandexnavi://build_route_on_map?lat_to=${lat}&lon_to=${lng}`,
       };
     }
 
@@ -130,11 +129,10 @@
       return {
         googleUrl: `https://www.google.com/maps/dir/?api=1&destination=${q}&travelmode=driving`,
         yandexUrl: `https://yandex.com.tr/maps/?text=${q}`,
-        yandexNaviUrl: `yandexnavi://map_search?text=${q}`,
       };
     }
 
-    return { googleUrl: '', yandexUrl: '', yandexNaviUrl: '' };
+    return { googleUrl: '', yandexUrl: '' };
   }
 
   /**
@@ -152,7 +150,7 @@
         confidence: 'none',
         coords: null,
         components: { neighborhood: '', street: '', buildingNo: '', landmark: '' },
-        maps: { googleUrl: '', yandexUrl: '', yandexNaviUrl: '' },
+        maps: { googleUrl: '', yandexUrl: '' },
       };
     }
 
@@ -184,7 +182,7 @@
     }
 
     const hasNavigableTarget = Boolean(coords || hasAddressTokens || cleanAddress.length >= 4);
-    const maps = hasNavigableTarget ? buildMapLinks(cleanAddress, coords) : { googleUrl: '', yandexUrl: '', yandexNaviUrl: '' };
+    const maps = hasNavigableTarget ? buildMapLinks(cleanAddress, coords) : { googleUrl: '', yandexUrl: '' };
 
     return {
       raw,
