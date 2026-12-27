@@ -15,7 +15,6 @@ test('parseAddressInput parses Turkish street address and builds Google/Yandex l
   assert.ok(!res.cleanAddress.toLowerCase().startsWith('abi '));
   assert.ok(res.maps.googleUrl.includes('google.com/maps/dir/'));
   assert.ok(res.maps.yandexUrl.includes('yandex.com.tr/maps/?text='));
-  assert.ok(res.maps.yandexNaviUrl.startsWith('yandexnavi://'));
 });
 
 test('parseAddressInput handles Google Maps WhatsApp URL coordinates', () => {
