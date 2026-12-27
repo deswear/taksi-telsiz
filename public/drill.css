@@ -1,3 +1,6 @@
+/* .layout sets display, which would beat the hidden attribute. */
+.layout[hidden] { display: none; }
+
 .drill-start a, #teamLink { color: var(--ink); }
 
 .drill-notice {
