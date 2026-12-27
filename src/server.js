@@ -286,8 +286,8 @@ function createServer(options = {}) {
     options.outboundAllowedPrefixes || process.env.OUTBOUND_ALLOWED_PREFIXES
   );
   const drillDesk = new DrillDesk(options.drillOptions);
-  const drillLimiter = createRateLimiter(options.drillRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 10 });
-  const drillHourlyLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 200 });
+  const drillLimiter = createRateLimiter(options.drillRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 60 });
+  const drillHourlyLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 600 });
   const unsubscribeConfirmations = attachDriverAcceptNotifications(engine, {
     ...voiceOptions,
     confirmationLogs,
@@ -346,7 +346,11 @@ function createServer(options = {}) {
           }
           return sendJson(res, 201, { drill: drillDesk.open(await readJsonBody(req, 4096)) });
         }
-        const drillMatch = pathname.match(/^\/api\/drill\/requests\/([0-9a-f]{32})(?:\/(accept|decline|arrived|retry))?$/);
+        const exerciseMatch = pathname.match(/^\/api\/drill\/exercises\/([0-9a-f]{32})$/);
+        if (exerciseMatch && method === 'GET') {
+          return sendJson(res, 200, { exercise: drillDesk.readExercise(exerciseMatch[1]) });
+        }
+        const drillMatch = pathname.match(/^\/api\/drill\/requests\/([0-9a-f]{32})(?:\/(accept|decline|arrived|finished|retry))?$/);
         if (drillMatch && method === 'GET' && !drillMatch[2]) {
           return sendJson(res, 200, { drill: drillDesk.read(drillMatch[1]) });
         }
