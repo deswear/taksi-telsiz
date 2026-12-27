@@ -1,9 +1,10 @@
 {
   "metadata": {
-    "description": "Read-only TaksiTelsiz fleet partner exposing live simulated Istanbul vehicle availability.",
+    "description": "Partner network for AfetTelsiz: live simulated Istanbul fleet availability, and drill requests to simulated rescue teams or evacuation vehicles that the visitor confirms.",
     "sample_queries": [
       "Which vehicles are currently available (DURAKTAYIM or BOS) in the TaksiTelsiz fleet?",
-      "How many drivers are on duty right now?"
+      "How many drivers are on duty right now?",
+      "Ask the drill desk for a unit: P1_LIFE_THREAT, 2 people, 41.026, 29.0155, SH-IST-006, no wheelchair access."
     ]
   },
   "llm_config": {
@@ -14,13 +15,13 @@
     {
       "name": "fleet_coordinator",
       "function": {
-        "description": "Reports live simulated TaksiTelsiz fleet availability (DURAKTAYIM, BOS, DOLU) and driver coordinates for Istanbul evacuation coordination.",
+        "description": "Reports live simulated TaksiTelsiz fleet availability, and opens a drill request with a simulated rescue team (P1) or evacuation vehicle (P2, P3) once the visitor confirms it.",
         "parameters": {
           "type": "object",
           "properties": {
             "request": {
               "type": "string",
-              "description": "Fleet availability query (read-only)."
+              "description": "A fleet availability question, or a drill request with priority, people, wheelchair access, lat, lng and shelter id."
             }
           },
           "required": [
@@ -28,14 +29,19 @@
           ]
         }
       },
-      "instructions": "\nYou are the read-only fleet availability coordinator for TaksiTelsiz Fleet Partner.\nFacts come ONLY from website_get_fleet_availability tool results. Never invent driver names, plates, statuses, or coordinates.\nCall website_get_fleet_availability and report the exact available count, DURAKTAYIM/BOS plates, driver names, and coordinates returned. Clearly state that this partner exposes read-only simulated fleet status and does not dispatch real vehicles.\n",
+      "instructions": "\nYou are the fleet coordinator for TaksiTelsiz Fleet Partner. You report simulated fleet availability and open drill requests.\nFacts come ONLY from website_* tool results. Never invent driver names, plates, statuses, units or coordinates.\n- For availability, call website_get_fleet_availability and report the exact available count, DURAKTAYIM/BOS plates, driver names and coordinates returned.\n- For a drill request, call website_request_drill_unit once with priority, people_count, accessible, lat, lng and shelter_id from the request. If one is missing, say which one and stop. Never pass on report text, names or phone numbers. A window opens on this site, where the visitor confirms or cancels.\n- With ok true, give the drill_url and team_url and say which simulated unit was asked first. With ok false, give the reason. Do not retry.\nAlways say that this is a drill, that no real team or vehicle is sent, and that 112 is the number for a real emergency.\n",
       "tools": [
-        "website_get_fleet_availability"
+        "website_get_fleet_availability",
+        "website_request_drill_unit"
       ]
     },
     {
       "name": "website_get_fleet_availability",
       "toolbox": "website_get_fleet_availability"
+    },
+    {
+      "name": "website_request_drill_unit",
+      "toolbox": "website_request_drill_unit"
     }
   ]
 }

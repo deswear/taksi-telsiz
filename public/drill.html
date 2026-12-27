@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>TaksiTelsiz drill desk</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/voice-demo.css" />
+  <link rel="stylesheet" href="/drill.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 data-i18n="title">Drill desk</h1>
+      <p class="engine-subtitle" data-i18n="subtitle">AfetTelsiz sends the request, TaksiTelsiz offers it to one unit at a time.</p>
+    </div>
+    <div class="topbar-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang="en">EN</button>
+        <span class="lang-sep">|</span>
+        <button type="button" class="lang-btn" data-lang="tr">TR</button>
+      </div>
+    </div>
+  </header>
+
+  <p class="drill-notice" data-i18n="notice"></p>
+
+  <main id="start" class="drill-start" hidden>
+    <p id="startMessage"></p>
+    <p data-i18n="startHelp"></p>
+    <div class="actions">
+      <button type="button" class="btn-primary" data-example="rescue" data-i18n="exampleRescue"></button>
+      <button type="button" class="btn-secondary" data-example="vehicle" data-i18n="exampleVehicle"></button>
+    </div>
+  </main>
+
+  <main id="drill" class="layout" hidden>
+    <section id="reportSide">
+      <h2 data-i18n="reportSide"></h2>
+      <p id="reportStatus" class="drill-status" role="status"></p>
+      <button id="retryBtn" type="button" class="btn-secondary" data-i18n="retry" hidden></button>
+      <h3 class="subhead" data-i18n="log"></h3>
+      <ol id="drillLog" class="drill-log"></ol>
+    </section>
+
+    <section id="teamSide">
+      <h2 data-i18n="teamSide"></h2>
+      <p id="teamUnit" class="drill-unit"></p>
+      <p id="teamStatus" class="drill-status" role="status"></p>
+      <div class="actions">
+        <button id="acceptBtn" type="button" class="btn-primary" data-i18n="accept" hidden></button>
+        <button id="declineBtn" type="button" class="btn-secondary" data-i18n="decline" hidden></button>
+        <button id="arrivedBtn" type="button" class="btn-primary" data-i18n="arrived" hidden></button>
+      </div>
+      <dl id="requestFacts" class="drill-facts"></dl>
+      <div id="secondScreen">
+        <h3 class="subhead" data-i18n="secondScreen"></h3>
+        <p class="muted" data-i18n="secondScreenHelp"></p>
+        <img id="teamQr" class="drill-qr" width="164" height="164" alt="" />
+        <p><a id="teamLink" target="_blank" rel="noopener" data-i18n="teamLink"></a></p>
+      </div>
+    </section>
+  </main>
+
+  <p id="drillError" class="drill-error" role="alert" hidden></p>
+
+  <script src="/vendor/qrcode.js"></script>
+  <script type="module" src="/drill.js"></script>
+</body>
+</html>

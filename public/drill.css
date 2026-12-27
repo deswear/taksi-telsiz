@@ -1,0 +1,54 @@
+/* .layout sets display, which would beat the hidden attribute. */
+.layout[hidden] { display: none; }
+
+.drill-start a, #teamLink { color: var(--ink); }
+
+.drill-notice {
+  max-width: 1112px;
+  margin: 18px auto 0;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--sos);
+  color: var(--sos);
+  font-weight: 600;
+}
+
+.drill-start, .drill-error { max-width: 1160px; margin: 0 auto; padding: 24px; }
+.drill-error { color: var(--sos); padding-top: 0; }
+
+.drill-status { margin: 0 0 14px; font-size: 1.12rem; font-weight: 600; }
+.drill-status.done { color: var(--ok); }
+.drill-status.stuck { color: var(--sos); }
+.drill-unit { margin: 0 0 4px; }
+
+.drill-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 20px;
+  margin: 18px 0;
+  font-size: 0.9rem;
+}
+.drill-facts dt { color: var(--muted); }
+.drill-facts dd { margin: 0; }
+
+.drill-log { list-style: none; margin: 0; padding: 0; font-size: 0.88rem; }
+.drill-log li {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+.drill-log time { font-family: var(--mono); color: var(--muted); }
+
+.drill-qr { display: block; background: #fff; image-rendering: pixelated; }
+
+.drill-window { max-width: 560px; margin: 0 auto; padding: 24px; }
+
+/* A team member opens this view on a phone. */
+.team-only .layout { grid-template-columns: minmax(0, 560px); }
+.team-only .actions button { padding: 14px 22px; font-size: 1rem; }
+.team-only #reportSide, .team-only #secondScreen { display: none; }
+
+@media (max-width: 880px) { .drill-notice { margin: 16px 24px 0; } }
+
+.drill-window .drill-notice { margin: 16px 0; }
