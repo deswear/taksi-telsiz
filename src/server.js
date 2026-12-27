@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
+const { DrillDesk } = require('./drillDesk');
 const {
   createSessionStore,
   createRateLimiter,
@@ -246,6 +247,20 @@ function sendStaticFile(res, filePath, options = {}) {
   });
 }
 
+const AFET_TELSIZ_ORIGIN = 'https://afet-telsiz-adk-382722681382.europe-west1.run.app';
+
+// The drill desk is the only API another site may call, and only the sites listed here.
+function drillCaller(req) {
+  const origin = String(req.headers.origin || '');
+  const partners = [AFET_TELSIZ_ORIGIN, ...String(process.env.DRILL_EXTRA_ORIGINS || '').split(',')];
+  if (partners.includes(origin)) return { allowed: true, partner: origin };
+  let sameSite = !origin;
+  try {
+    sameSite = sameSite || new URL(origin).host === req.headers.host;
+  } catch (_) {}
+  return { allowed: sameSite, partner: '' };
+}
+
 function createServer(options = {}) {
   const engine = options.engine || new DispatchEngine(options.engineOptions || {});
   const sseClients = new Set();
@@ -270,6 +285,9 @@ function createServer(options = {}) {
   const outboundPrefixes = parseOutboundPrefixes(
     options.outboundAllowedPrefixes || process.env.OUTBOUND_ALLOWED_PREFIXES
   );
+  const drillDesk = new DrillDesk(options.drillOptions);
+  const drillLimiter = createRateLimiter(options.drillRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 10 });
+  const drillHourlyLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 200 });
   const unsubscribeConfirmations = attachDriverAcceptNotifications(engine, {
     ...voiceOptions,
     confirmationLogs,
@@ -303,6 +321,42 @@ function createServer(options = {}) {
     const method = (req.method || 'GET').toUpperCase();
 
     try {
+      if (pathname.startsWith('/api/drill/')) {
+        const caller = drillCaller(req);
+        res.setHeader('Vary', 'Origin');
+        if (!caller.allowed) return sendJson(res, 403, { error: 'This site may not use the drill desk' });
+        if (caller.partner) {
+          res.setHeader('Access-Control-Allow-Origin', caller.partner);
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+        }
+        if (method === 'OPTIONS') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
+        if (method === 'POST' && !String(req.headers['content-type'] || '').startsWith('application/json')) {
+          return sendJson(res, 415, { error: 'Send JSON' });
+        }
+        if (method === 'POST' && pathname === '/api/drill/requests') {
+          const visitorRate = drillLimiter(resolveClientIp(req));
+          const rate = visitorRate.allowed ? drillHourlyLimiter('all') : visitorRate;
+          if (!rate.allowed) {
+            return sendJson(res, 429, { error: 'Too many drills', retryAfterSec: rate.retryAfterSec });
+          }
+          return sendJson(res, 201, { drill: drillDesk.open(await readJsonBody(req, 4096)) });
+        }
+        const drillMatch = pathname.match(/^\/api\/drill\/requests\/([0-9a-f]{32})(?:\/(accept|decline|arrived|retry))?$/);
+        if (drillMatch && method === 'GET' && !drillMatch[2]) {
+          return sendJson(res, 200, { drill: drillDesk.read(drillMatch[1]) });
+        }
+        if (drillMatch && method === 'POST' && drillMatch[2]) {
+          const body = await readJsonBody(req, 4096);
+          return sendJson(res, 200, { drill: drillDesk.act(drillMatch[1], drillMatch[2], body.unit_id) });
+        }
+        return sendJson(res, 404, { error: 'Not found' });
+      }
+
       if (method === 'OPTIONS') {
         const { canonicalPath } = canonicalStaticPath(pathname);
         if (isOpenAgenticCorsPath(canonicalPath) && !pathname.includes('..')) {
@@ -611,6 +665,7 @@ function createServer(options = {}) {
 
   server.on('close', () => {
     clearInterval(heartbeat);
+    drillDesk.destroy();
     unsubscribe();
     unsubscribeConfirmations();
     wsRelay.closeAll();

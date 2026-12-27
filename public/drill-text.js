@@ -1,0 +1,125 @@
+// Words shared by the drill page and the window that AfetTelsiz's assistant opens.
+export const TEXT = {
+  en: {
+    title: 'Drill desk',
+    subtitle: 'AfetTelsiz sends the request, TaksiTelsiz offers it to one unit at a time.',
+    notice: 'This is a drill. The teams and vehicles are simulated and nobody is sent. In a real emergency call 112.',
+    startHelp: 'Write a report in AfetTelsiz and send it here, or try an example.',
+    exampleRescue: 'Example: 2 people trapped',
+    exampleVehicle: 'Example: 2 people who cannot walk',
+    ended: 'This drill has ended. Drills are deleted after 15 minutes.',
+    offline: 'The drill desk could not be reached. Trying again.',
+    tooMany: 'Too many drills were started from here. Try again in a few minutes.',
+    reportSide: 'Reporting side',
+    teamSide: 'Team side',
+    log: 'What happened, step by step',
+    accept: 'Accept',
+    decline: 'Decline',
+    arrived: 'We have arrived',
+    retry: 'Offer it again',
+    secondScreen: 'Use a second screen',
+    secondScreenHelp: 'Open the team side on a phone or in another tab. Accept there and watch the reporting side change.',
+    teamLink: 'Open the team side in a new tab',
+    qrAlt: 'QR code that opens the team side',
+    teamOffered: (seconds) => `New request. ${seconds} s left to accept.`,
+    team: {
+      accepted: 'You accepted. Press the button when you arrive.',
+      arrived: 'Finished.',
+      no_answer: 'No unit accepted. Waiting for the request to be offered again.',
+    },
+    report: {
+      offered: (unit) => `Waiting for an answer from ${unit}`,
+      accepted: (unit) => `${unit} accepted and is on the way`,
+      arrived: (unit) => `${unit} has arrived`,
+      no_answer: () => 'No unit accepted in time',
+    },
+    events: {
+      received: () => 'Request received',
+      offered: (unit) => `Offered to ${unit}`,
+      timeout: (unit) => `No answer from ${unit}, moving on`,
+      declined: (unit) => `${unit} declined`,
+      accepted: (unit) => `${unit} accepted`,
+      arrived: (unit) => `${unit} arrived`,
+      no_answer: () => 'No unit left to ask',
+    },
+    units: { rescue: 'Rescue team', vehicle: 'Evacuation vehicle' },
+    simulated: 'simulated',
+    priorities: {
+      P1_LIFE_THREAT: 'P1, life threat: goes to a rescue team',
+      P2_VULNERABLE_EVAC: 'P2, needs help to leave: goes to an evacuation vehicle',
+      P3_GENERAL_EVAC: 'P3, general evacuation: goes to an evacuation vehicle',
+    },
+    facts: { priority: 'Priority', people: 'People', access: 'Wheelchair access', place: 'Location', shelter: 'Assembly area' },
+    yes: 'Needed',
+    no: 'Not mentioned',
+  },
+  tr: {
+    title: 'Tatbikat masası',
+    subtitle: 'AfetTelsiz isteği gönderir, TaksiTelsiz sırayla tek bir birime teklif eder.',
+    notice: 'Bu bir tatbikattır. Ekipler ve araçlar temsilidir, kimse yola çıkmaz. Gerçek acil durumda 112’yi arayın.',
+    startHelp: 'AfetTelsiz’de bir ihbar yazıp buraya gönderin ya da bir örnek deneyin.',
+    exampleRescue: 'Örnek: 2 kişi mahsur',
+    exampleVehicle: 'Örnek: yürüyemeyen 2 kişi',
+    ended: 'Bu tatbikat sona erdi. Tatbikatlar 15 dakika sonra silinir.',
+    offline: 'Tatbikat masasına ulaşılamadı. Yeniden deneniyor.',
+    tooMany: 'Buradan çok fazla tatbikat başlatıldı. Birkaç dakika sonra yeniden deneyin.',
+    reportSide: 'İhbar tarafı',
+    teamSide: 'Ekip tarafı',
+    log: 'Adım adım ne oldu',
+    accept: 'Kabul et',
+    decline: 'Reddet',
+    arrived: 'Vardık',
+    retry: 'Yeniden teklif et',
+    secondScreen: 'İkinci ekran kullanın',
+    secondScreenHelp: 'Ekip tarafını telefonda ya da başka bir sekmede açın. Orada kabul edin, ihbar tarafının değiştiğini görün.',
+    teamLink: 'Ekip tarafını yeni sekmede aç',
+    qrAlt: 'Ekip tarafını açan QR kod',
+    teamOffered: (seconds) => `Yeni istek. Kabul etmek için ${seconds} sn kaldı.`,
+    team: {
+      accepted: 'Kabul ettiniz. Varınca düğmeye basın.',
+      arrived: 'Tamamlandı.',
+      no_answer: 'Hiçbir birim kabul etmedi. İsteğin yeniden teklif edilmesi bekleniyor.',
+    },
+    report: {
+      offered: (unit) => `Yanıt bekleniyor: ${unit}`,
+      accepted: (unit) => `${unit} kabul etti, yolda`,
+      arrived: (unit) => `${unit} vardı`,
+      no_answer: () => 'Hiçbir birim zamanında kabul etmedi',
+    },
+    events: {
+      received: () => 'İstek alındı',
+      offered: (unit) => `Teklif edildi: ${unit}`,
+      timeout: (unit) => `${unit} yanıt vermedi, sıradakine geçiliyor`,
+      declined: (unit) => `${unit} reddetti`,
+      accepted: (unit) => `${unit} kabul etti`,
+      arrived: (unit) => `${unit} vardı`,
+      no_answer: () => 'Sorulacak birim kalmadı',
+    },
+    units: { rescue: 'Kurtarma ekibi', vehicle: 'Tahliye aracı' },
+    simulated: 'temsili',
+    priorities: {
+      P1_LIFE_THREAT: 'P1, hayati tehlike: kurtarma ekibine gider',
+      P2_VULNERABLE_EVAC: 'P2, yardımla tahliye: tahliye aracına gider',
+      P3_GENERAL_EVAC: 'P3, genel tahliye: tahliye aracına gider',
+    },
+    facts: { priority: 'Öncelik', people: 'Kişi', access: 'Tekerlekli sandalye erişimi', place: 'Konum', shelter: 'Toplanma alanı' },
+    yes: 'Gerekli',
+    no: 'Belirtilmedi',
+  },
+};
+
+export function unitName(unit, lang) {
+  return unit ? `${unit.district} ${TEXT[lang].units[unit.kind].toLowerCase()} (${TEXT[lang].simulated})` : '';
+}
+
+/** The request as label and value pairs. It never holds the report text. */
+export function factLines(request, lang) {
+  const { facts, priorities, yes, no } = TEXT[lang];
+  return [
+    [facts.priority, priorities[request.priority]],
+    [facts.people, String(request.people_count)],
+    [facts.access, request.accessible ? yes : no],
+    [facts.place, `${request.lat}, ${request.lng}`],
+    [facts.shelter, request.shelter_id],
+  ];
+}

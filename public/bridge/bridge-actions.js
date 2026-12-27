@@ -1,6 +1,9 @@
-// Read-only partner actions shared by TaksiTelsiz with Open Agentic Web peers (e.g. AfetTelsiz / EvacDispatch ADK).
+// Actions TaksiTelsiz shares with Open Agentic Web peers: one read, and one write that the visitor confirms in a window here.
+import { requestDrillUnit } from "./write-window.js";
+
 class FleetBridgeActions {
   static registerActions(actions) {
+    actions.register(requestDrillUnit);
     actions.register({
       name: "get_fleet_availability",
       description: "Read live simulated TaksiTelsiz Istanbul vehicle availability (DURAKTAYIM / BOS / DOLU), plates, and coordinates from GET /api/state. Changes nothing.",

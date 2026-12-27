@@ -5,7 +5,7 @@
       "name": "taksi_fleet",
       "front_man": "fleet_coordinator",
       "hocon": "./taksi_fleet.network.json",
-      "description": "Read-only partner network exposing live simulated Istanbul taxi fleet availability for evacuation coordination.",
+      "description": "Partner network for AfetTelsiz: live simulated Istanbul fleet availability, and drill requests to simulated rescue teams or evacuation vehicles that the visitor confirms.",
       "tags": [
         "agentified-website",
         "dispatch",
@@ -13,7 +13,8 @@
       ],
       "sample_queries": [
         "Which vehicles are currently available (DURAKTAYIM or BOS) in the TaksiTelsiz fleet?",
-        "How many drivers are on duty right now?"
+        "How many drivers are on duty right now?",
+        "Ask the drill desk for a unit: P1_LIFE_THREAT, 2 people, 41.026, 29.0155, SH-IST-006, no wheelchair access."
       ]
     }
   ],
@@ -28,14 +29,14 @@
   "peer_policy": {
     "mode": "allowlist",
     "deny_origins": [],
-    "note": "Read-only fleet availability shared with AfetTelsiz / EvacDispatch ADK."
+    "note": "Fleet availability and visitor-confirmed drill requests, shared with AfetTelsiz / EvacDispatch ADK."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
     "network": "taksi_fleet",
     "front_man": "fleet_coordinator",
     "available": false,
-    "reason": "Read-only cross-site partner exposed via Open Agentic Web action bridge."
+    "reason": "Cross-site partner exposed via the Open Agentic Web action bridge."
   },
   "theme": {
     "primary": "#111827"
@@ -70,7 +71,8 @@
     "version": 1,
     "bridge": "./bridge/action-bridge.html",
     "agentTools": [
-      "get_fleet_availability"
+      "get_fleet_availability",
+      "request_drill_unit"
     ]
   }
 }

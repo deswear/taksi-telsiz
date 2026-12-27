@@ -9,7 +9,7 @@
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
 - **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
-- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (91 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
+- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (103 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
@@ -24,6 +24,10 @@ Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) 
 - **Bas-Konuş (PTT) Web Audio Roger Beep & Türkçe Adres Ayrıştırıcı:** Harici ses dosyası olmadan Web Audio API ile gerçekçi telsiz mandal sesi (*PTT Chirp & Roger Beep*), hazır Türkçe telsiz şablonları (*Moda İskelesi*, *WhatsApp/Google Maps*, *Yandex `ll=` linki*) ve otomatik Google Harita / Yandex Yol Tarifi kartı üretir.
 - **Tek Tık Sessiz SOS & `TR | EN` Dil Geçişi:** Ses çıkarmadan en yakın 3 meslektaşa ve durağa canlı koordinat alarmı gönderir; arayüz anlık Türkçe / İngilizce (`TR | EN`) dil geçişini destekler.
 - **Katı Web Güvenliği & CSP Kalkanı:** Sıfır dış CDN, sıfır `unsafe-eval` / `unsafe-inline`, sıfır `innerHTML` / satır içi `style=` / `on*=`, yol geçişi (path traversal) koruması ve `try/catch` korumalı `localStorage`.
+
+### Tatbikat masası (`/drill.html`)
+
+AfetTelsiz'den gelen isteği temsili birimlere sırayla teklif eder. P1 kurtarma ekibine, P2 ve P3 tahliye aracına gider. Birim 10 saniyede kabul etmezse istek sıradakine geçer, her adım saatiyle görünür. Ekip tarafı telefonda ya da ikinci sekmede açılabilir (QR kod). Taksi panosundan ayrıdır, arama ya da mesaj göndermez, kayıtlar 15 dakikada silinir. Başka bir siteden yalnız AfetTelsiz istek açabilir (`DRILL_EXTRA_ORIGINS` ile yerel deneme için site eklenebilir).
 
 ## 3. Hızlı Kullanım
 
@@ -45,7 +49,7 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 ```powershell
 npm test
 ```
-*(91 test: adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
+*(103 test: tatbikat masası, adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
 
 ## 5. Canlıya Alma & Durak Pilotu
 - **GitHub Pages (Sunucusuz Simülatör):** Depo kökündeki [index.html](index.html) ve [.nojekyll](.nojekyll) ile `https://deswear.github.io/taksi-telsiz/` üzerinde doğrudan çalışır.
