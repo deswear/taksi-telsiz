@@ -656,8 +656,7 @@ async function extractDispatchIntent(utterance, options = {}, session = null, la
   }
 
   const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent` +
-    `?key=${encodeURIComponent(apiKey)}`;
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const systemPrompt =
     'You are the multi-turn dispatch intent extractor for TaksiTelsiz (a taxi radio and emergency dispatch hotline). ' +
@@ -686,7 +685,7 @@ async function extractDispatchIntent(utterance, options = {}, session = null, la
   try {
     const response = await fetchFn(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: controller.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },

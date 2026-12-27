@@ -1075,6 +1075,8 @@ test('ConversationRelay WS multi-turn Gemini mock E2E: clarify -> barge-in -> TR
   const mockFetch = async (url, init) => {
     const u = String(url);
     if (u.includes('generativelanguage.googleapis.com')) {
+      assert.ok(!u.includes('key='), 'API anahtarı URL içinde olmamalı');
+      assert.equal(init.headers['x-goog-api-key'], 'mock-gemini-key');
       const payload = llmReplies[Math.min(llmIdx, llmReplies.length - 1)];
       llmIdx += 1;
       return {
