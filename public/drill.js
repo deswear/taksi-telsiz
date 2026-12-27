@@ -76,7 +76,7 @@ function showError(message) {
 
 function setStatus(el, text, status) {
   if (el.textContent !== text) el.textContent = text;
-  el.classList.toggle('done', status === 'accepted' || status === 'arrived');
+  el.classList.toggle('done', ['accepted', 'arrived', 'finished'].includes(status));
   el.classList.toggle('stuck', status === 'no_answer');
 }
 
@@ -124,7 +124,7 @@ function render() {
   if (byId('drill').hidden) return;
 
   const { status, unit } = drill;
-  setStatus(byId('reportStatus'), text.report[status](unitName(unit, lang)), status);
+  setStatus(byId('reportStatus'), text.report[status](unitName(unit, lang), drill.queue_position), status);
   byId('retryBtn').hidden = status !== 'no_answer';
   byId('requestFacts').replaceChildren(
     ...factLines(drill, lang).flatMap(([label, value]) => {
@@ -143,6 +143,9 @@ function render() {
   byId('acceptBtn').hidden = status !== 'offered';
   byId('declineBtn').hidden = status !== 'offered';
   byId('arrivedBtn').hidden = status !== 'accepted';
+  byId('finishedBtn').hidden = status !== 'arrived';
+  byId('teamListRow').hidden = !drill.exercise_id;
+  byId('teamList').href = `/teams.html#${drill.exercise_id}`;
   byId('teamQr').alt = text.qrAlt;
   renderTeamLink();
 }
@@ -159,6 +162,7 @@ document.querySelectorAll('[data-example]').forEach((btn) =>
 byId('acceptBtn').addEventListener('click', () => act('accept'));
 byId('declineBtn').addEventListener('click', () => act('decline'));
 byId('arrivedBtn').addEventListener('click', () => act('arrived'));
+byId('finishedBtn').addEventListener('click', () => act('finished'));
 byId('retryBtn').addEventListener('click', () => act('retry'));
 window.addEventListener('hashchange', () => {
   drill = null;

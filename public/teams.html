@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>TaksiTelsiz team list</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/voice-demo.css" />
+  <link rel="stylesheet" href="/drill.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 data-i18n="teamsTitle">Team list</h1>
+      <p class="engine-subtitle" data-i18n="teamsSubtitle"></p>
+    </div>
+    <div class="topbar-right">
+      <div class="lang-switch" role="group" aria-label="Language">
+        <button type="button" class="lang-btn" data-lang="en">EN</button>
+        <span class="lang-sep">|</span>
+        <button type="button" class="lang-btn" data-lang="tr">TR</button>
+      </div>
+    </div>
+  </header>
+
+  <p class="drill-notice" data-i18n="notice"></p>
+
+  <p id="ended" class="drill-start" data-i18n="teamsEnded" hidden></p>
+
+  <main id="teams" hidden>
+    <section id="waitingList">
+      <h2 data-i18n="queue"></h2>
+      <p id="queueEmpty" class="muted" data-i18n="queueEmpty"></p>
+      <ol id="queue"></ol>
+    </section>
+    <div class="layout">
+      <section>
+        <h2 data-i18n="rescueTeams"></h2>
+        <p class="muted" id="rescueFree"></p>
+        <ul class="unit-list" id="rescueUnits"></ul>
+      </section>
+      <section>
+        <h2 data-i18n="vehicles"></h2>
+        <p class="muted" id="vehicleFree"></p>
+        <ul class="unit-list" id="vehicleUnits"></ul>
+      </section>
+    </div>
+  </main>
+
+  <p id="drillError" class="drill-error" role="alert" hidden></p>
+
+  <script type="module" src="/teams.js"></script>
+</body>
+</html>

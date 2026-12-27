@@ -27,7 +27,7 @@ Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) 
 
 ### Tatbikat masası (`/drill.html`)
 
-AfetTelsiz'den gelen isteği temsili birimlere sırayla teklif eder. P1 kurtarma ekibine, P2 ve P3 tahliye aracına gider. Birim 10 saniyede kabul etmezse istek sıradakine geçer, her adım saatiyle görünür. Ekip tarafı telefonda ya da ikinci sekmede açılabilir (QR kod). Taksi panosundan ayrıdır, arama ya da mesaj göndermez, kayıtlar 15 dakikada silinir. Başka bir siteden yalnız AfetTelsiz istek açabilir (`DRILL_EXTRA_ORIGINS` ile yerel deneme için site eklenebilir).
+AfetTelsiz'den gelen isteği temsili birimlere sırayla teklif eder. P1 kurtarma ekibine, P2 ve P3 tahliye aracına gider. Birim 10 saniyede kabul etmezse istek sıradakine geçer, her adım saatiyle görünür. Aynı tatbikattan (`exercise_id`) gelen istekler ekipleri paylaşır: meşgul ekibe yeniden sorulmaz, herkes meşgulse istek sırada bekler, hayati tehlike kimse kabul etmese de yeniden sorulur. `/teams.html` bütün ekipleri ve sırayı gösterir. Ekip tarafı telefonda ya da ikinci sekmede açılabilir (QR kod). Taksi panosundan ayrıdır, arama ya da mesaj göndermez, kayıtlar 15 dakikada silinir. Başka bir siteden yalnız AfetTelsiz istek açabilir (`DRILL_EXTRA_ORIGINS` ile yerel deneme için site eklenebilir).
 
 ## 3. Hızlı Kullanım
 
