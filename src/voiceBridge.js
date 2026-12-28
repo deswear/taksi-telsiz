@@ -304,10 +304,20 @@ function attachDriverAcceptNotifications(engine, options = {}) {
   });
 }
 
-const EMERGENCY_RE =
-  /\b(acil|ambulans|kaza|deprem|yaral[ıi]|yard[ıi]m|yang[ıi]n|bay[ıi]ld[ıi]|sald[ıi]r[ıi]|sos|imdat|emergency|accident|earthquake|injured|help|ambulance|fire|urgent|crash|danger)\b/i;
+// \b only knows ASCII letters, so it never matches next to ı, ş or ç ("yaralı", "şoför").
+const wholeWords = (alternatives) => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives})(?![\\p{L}\\p{N}_])`, 'iu');
+
+const EMERGENCY_RE = wholeWords(
+  [
+    'acil', 'ambulans[ıi]?', 'kaza(?:s[ıi]|da|ya)?', 'deprem(?:de)?', 'yaral(?:[ıi]|and[ıi])\\p{L}*', 'yard[ıi]m(?:[ıiae])?',
+    'yang[ıi]n(?:[ıi]|da|a)?', 'bay[ıi]l(?:d|m)[ıi]\\p{L}*', 'sald[ıi]r(?:[ıi]|d[ıi])\\p{L}*', 'sos', '[iİ]mdat',
+    'emergency', 'accident', 'earthquake', 'injured', 'help', 'ambulance', 'fire', 'urgent', 'crash', 'danger',
+  ].join('|')
+);
+// Asked in the middle of an emergency these stay an emergency.
+const LATE_RE = wholeWords('nerede kald[ıi]\\p{L}*|şoför nerede');
 const STATUS_RE =
-  /\b(taksime ne oldu|taksi nerede|nerede kald[ıi]|durumu?m? ne|durum sorgu|ara[çc] nerede|şoför nerede|sofor nerede|where is my taxi|where's my (?:taxi|cab)|ride status|status check|any update)\b/i;
+  /\b(taksime ne oldu|taksi nerede|durumu?m? ne|durum sorgu|ara[çc] nerede|sofor nerede|where is my taxi|where's my (?:taxi|cab)|ride status|status check|any update)\b/i;
 const CANCEL_RE = /\b(iptal|vazge[çc]tim|gerek yok|cancel|never ?mind|stop)\b/i;
 const ENGLISH_HINT_RE =
   /\b(please|taxi|cab|pick ?up|send|need|airport|tower|street|square|station|help|emergency|accident|here|from|to the|near|front of|where is|status|update)\b/i;
@@ -503,7 +513,8 @@ function fallbackExtractIntent(utterance, session = null, languageHint = '') {
     };
   }
 
-  if (STATUS_RE.test(text)) {
+  const isEmergency = EMERGENCY_RE.test(text);
+  if (STATUS_RE.test(text) || (LATE_RE.test(text) && !isEmergency)) {
     return {
       intent: 'status',
       language,
@@ -536,7 +547,6 @@ function fallbackExtractIntent(utterance, session = null, languageHint = '') {
   }
 
   const parsed = parseAddressInput(text);
-  const isEmergency = EMERGENCY_RE.test(text);
   const hasAddress = Boolean(
     parsed.coords ||
       (parsed.components &&
@@ -656,8 +666,7 @@ async function extractDispatchIntent(utterance, options = {}, session = null, la
   }
 
   const endpoint =
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent` +
-    `?key=${encodeURIComponent(apiKey)}`;
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 
   const systemPrompt =
     'You are the multi-turn dispatch intent extractor for TaksiTelsiz (a taxi radio and emergency dispatch hotline). ' +
@@ -686,7 +695,7 @@ async function extractDispatchIntent(utterance, options = {}, session = null, la
   try {
     const response = await fetchFn(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: controller.signal,
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: systemPrompt }] },
@@ -760,7 +769,8 @@ function findJobForStatus(engine, session, callerPhone) {
     const byPhone = jobs.find((j) => j.customerPhone === callerPhone);
     if (byPhone) return byPhone;
   }
-  return jobs.find((j) => j.source === 'twilio-voice' || j.source === 'twilio-voice-sos') || null;
+  // No guess beyond this: another caller's job would reveal their address and driver.
+  return null;
 }
 
 function buildStatusReply(job, language) {
@@ -827,6 +837,11 @@ async function handleVoiceUtterance({
   let sosAlert = null;
   let replyText = extracted.replyText;
   let resolvedIntent = isEmergency ? 'sos' : extracted.intent;
+  // Extraction keeps only the address words; coordinates the caller gave must still pick the taxi.
+  const spokenCoords = parseAddressInput(safeUtterance).coords;
+  if (spokenCoords && !parseAddressInput(extracted.address || '').coords) {
+    extracted.address = `${spokenCoords.lat}, ${spokenCoords.lng} ${extracted.address || ''}`.trim();
+  }
   if (resolvedIntent === 'dispatch' && !extracted.address) {
     // The model wants to dispatch but heard no pickup point: ask instead of sending a taxi nowhere.
     resolvedIntent = 'clarify';

@@ -743,7 +743,8 @@
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     micBtn.disabled = true;
-    micBtn.textContent = t('micUnsupported');
+    // applyLanguage() fills in the text, now and after a language switch.
+    micBtn.setAttribute('data-i18n', 'micUnsupported');
   } else {
     let activeRec = null;
     micBtn.addEventListener('click', () => {

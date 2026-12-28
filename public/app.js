@@ -1352,6 +1352,7 @@
       'snapshot',
       'driver_updated',
       'job_offered',
+      'job_updated',
       'job_accepted',
       'job_unassigned',
       'job_completed',
