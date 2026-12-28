@@ -84,6 +84,26 @@ test('voice pages never show a full caller number', async (t) => {
   assert.match(badSid.body.sessionCallSid, /^SIM-[0-9a-f]{12}$/);
 });
 
+test('job actions do not reveal the number of a voice caller', async (t) => {
+  const { post } = await start(t);
+  const order = async (callSid) =>
+    (await post('/api/voice/simulate', { utterance: 'Galata Kulesi girişi', callerPhone: '+905551112233', callSid })).body.job;
+  const first = await order('CALL-1');
+  const second = await order('CALL-2');
+  const answers = [
+    await post(`/api/jobs/${first.id}/reject`, { driverId: first.offeredDriverId }),
+  ];
+  const next = answers[0].body.job.offeredDriverId;
+  answers.push(await post(`/api/jobs/${first.id}/accept`, { driverId: next }));
+  answers.push(await post(`/api/jobs/${first.id}/complete`, { driverId: next }));
+  answers.push(await post(`/api/jobs/${second.id}/cancel`, {}));
+  for (const { status, body } of answers) {
+    assert.equal(status, 200);
+    assert.equal(body.job.customerPhone, '+90********33');
+    assert.ok(!JSON.stringify(body).includes('+905551112233'));
+  }
+});
+
 test('phone numbers typed by the dispatcher stay readable', async (t) => {
   const { get, post } = await start(t);
   await post('/api/jobs', { customerText: 'Karaköy İskelesi', customerPhone: '+905551112233' });

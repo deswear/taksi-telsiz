@@ -391,28 +391,28 @@ function createServer(options = {}) {
       if (method === 'POST' && jobAcceptMatch) {
         const body = await readJsonBody(req);
         const job = engine.acceptJob(jobAcceptMatch[1], body.driverId);
-        return sendJson(res, 200, { job });
+        return sendJson(res, 200, maskVoicePhones({ job }));
       }
 
       const jobRejectMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/reject$/);
       if (method === 'POST' && jobRejectMatch) {
         const body = await readJsonBody(req);
         const job = engine.rejectJob(jobRejectMatch[1], body.driverId, body.reason || 'rejected');
-        return sendJson(res, 200, { job });
+        return sendJson(res, 200, maskVoicePhones({ job }));
       }
 
       const jobCompleteMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/complete$/);
       if (method === 'POST' && jobCompleteMatch) {
         const body = await readJsonBody(req);
         const job = engine.completeJob(jobCompleteMatch[1], body.driverId, body.nextStatus);
-        return sendJson(res, 200, { job });
+        return sendJson(res, 200, maskVoicePhones({ job }));
       }
 
       const jobCancelMatch = pathname.match(/^\/api\/jobs\/([^/]+)\/cancel$/);
       if (method === 'POST' && jobCancelMatch) {
         const body = await readJsonBody(req);
         const job = engine.cancelJob(jobCancelMatch[1], body.reason);
-        return sendJson(res, 200, { ok: true, job, snapshot: engine.getState() });
+        return sendJson(res, 200, maskVoicePhones({ ok: true, job, snapshot: engine.getState() }));
       }
 
       if (method === 'POST' && pathname === '/api/ptt') {

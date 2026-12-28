@@ -46,6 +46,22 @@ test('rule engine sorts sentences into intents in both languages', () => {
   }
 });
 
+test('emergency words count with Turkish endings and capitals, similar words do not', () => {
+  const emergencies = [
+    'yaralı var', 'Taksim meydanında yaralı var', 'yaralılar var', 'arkadaşım yaralandı', 'adam bayıldı', 'annem bayılmış',
+    'saldırı var', 'bize saldırdılar', 'trafik kazası oldu', 'yardıma ihtiyacım var', 'yangında kaldık', 'İmdat', 'YARALI VAR', 'SALDIRI',
+    'Yaralı var, nerede kaldı ambulans',
+  ];
+  for (const text of emergencies) assert.equal(voice.fallbackExtractIntent(text).intent, 'sos', text);
+  for (const text of ['Kazasker durağı önü', 'Kazan Caddesi No 5', 'Sosyal tesisler önü', 'Moda İskelesi']) {
+    assert.equal(voice.fallbackExtractIntent(text).intent, 'dispatch', text);
+  }
+});
+
+test('asking where the taxi is never orders another one', () => {
+  for (const text of ['Nerede kaldı', 'nerede kaldınız', 'Şoför nerede']) assert.equal(voice.fallbackExtractIntent(text).intent, 'status', text);
+});
+
 test('rule engine replies in the language the caller chose', () => {
   const english = /pickup|taxi|Emergency|ride|repeat|Got it|Thanks/;
   const waiting = { pendingIntent: 'dispatch', lastAddress: '' };
@@ -165,6 +181,30 @@ test('a new call from the same number finds that caller\'s own ride', async (t) 
   await say('Moda İskelesi', { callSid: 'CA2', callerPhone: '+905559998877' });
   const again = await say('Taksime ne oldu?', { callSid: 'CA3' });
   assert.equal(again.job.id, mine.job.id);
+});
+
+test('a stranger never hears about another caller\'s ride', async (t) => {
+  const { say } = startCall(t);
+  await say('Galata Kulesi girişi');
+  for (const callerPhone of ['+905559998877', '']) {
+    const answer = await say('Taksime ne oldu?', { callSid: `CA-${callerPhone}`, callerPhone });
+    assert.equal(answer.job, null);
+    assert.match(answer.replyText, /aktif bir taksi talebi bulamadım/);
+    assert.doesNotMatch(answer.replyText, /Galata|34 TKS/);
+  }
+});
+
+test('spoken coordinates decide the taxi and the alarm, with or without Gemini', async (t) => {
+  const dropped = { intent: 'sos', language: 'tr', address: 'Kaza yeri', replyText: 'Geliyoruz' };
+  for (const options of [NO_KEYS, { ...NO_KEYS, apiKey: 'test', fetchFn: gemini(dropped) }]) {
+    const { say } = startCall(t);
+    const sos = await say('Kaza oldu yardım 41.0285, 28.9742', { options });
+    assert.equal(sos.job.offeredDriverId, 'drv-5');
+    assert.deepEqual([sos.sosAlert.lat, sos.sosAlert.lng], [41.0285, 28.9742]);
+  }
+  const { say } = startCall(t);
+  const ride = await say('41.0285, 28.9742 Karaköy İskelesi');
+  assert.deepEqual([ride.intent, ride.job.pickupCoords], ['dispatch', { lat: 41.0285, lng: 28.9742 }]);
 });
 
 test('without a free taxi the caller is told and the dispatcher keeps the job', async (t) => {

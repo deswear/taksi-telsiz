@@ -101,6 +101,17 @@ test('live events refresh the screen and the badge follows the connection', asyn
   assert.deepEqual(app.sounds, ['playOfferChime'], 'only an offer rings');
 });
 
+test('a call that finds no free taxi appears on the open screen at once', async (t) => {
+  const { app, engine } = await openLive(t);
+  for (const d of engine.getState().drivers) engine.setDriverStatus(d.id, 'MOLA');
+  const sent = [];
+  engine.subscribe((event) => sent.push(event.type));
+  engine.createJob({ customerText: 'Karaköy İskelesi' });
+  for (const type of sent) await app.eventSources[0].fire(type);
+  await app.settle();
+  assert.match(app.text('jobsList'), /Karaköy İskelesi.*NO_DRIVER/);
+});
+
 test('a statistics outage does not blank the main screen', async (t) => {
   const { app } = await openLive(t, { noStats: true });
   assert.equal(app.$('driverQueueList').childNodes.length, 8);

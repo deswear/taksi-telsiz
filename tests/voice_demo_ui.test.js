@@ -234,7 +234,9 @@ test('microphone fills in and sends what was said', async () => {
   await page.click('micBtn');
   assert.equal(page.text('micBtn'), 'Mic');
   const without = await open();
-  assert.equal(without.$('micBtn').disabled, true);
+  assert.deepEqual([without.$('micBtn').disabled, without.text('micBtn')], [true, 'Mic unavailable']);
+  await without.click(without.byAttr('data-lang', 'tr')[0]);
+  assert.equal(without.text('micBtn'), 'Mikrofon yok');
 });
 
 test('live events update radar and feed', async () => {
