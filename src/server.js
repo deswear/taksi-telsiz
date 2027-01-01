@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
 const { DrillDesk } = require('./drillDesk');
+const { createSpeechTrial } = require('./speechTrial');
 const {
   createSessionStore,
   createRateLimiter,
@@ -19,6 +20,7 @@ const {
   verifyTwilioSignature,
   buildConversationRelayTwiml,
   handleVoiceUtterance,
+  resolveLlm,
   attachConversationRelayWs,
 } = require('./voiceBridge');
 
@@ -285,6 +287,7 @@ function createServer(options = {}) {
   const outboundPrefixes = parseOutboundPrefixes(
     options.outboundAllowedPrefixes || process.env.OUTBOUND_ALLOWED_PREFIXES
   );
+  const speechTrial = createSpeechTrial(options.speechTrial);
   const drillDesk = new DrillDesk(options.drillOptions);
   const drillLimiter = createRateLimiter(options.drillRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 60 });
   const drillHourlyLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 600 });
@@ -377,6 +380,7 @@ function createServer(options = {}) {
 
       if (method === 'GET' && pathname === '/health') {
         const snap = engine.getState();
+        const llm = resolveLlm(voiceOptions);
         return sendJson(res, 200, {
           ok: true,
           service: 'taksi-telsiz',
@@ -387,13 +391,10 @@ function createServer(options = {}) {
             : 0,
           activeSos: Number(snap.activeSosCount || 0),
           voiceBridge: true,
-          engineMode: (voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY)
-            ? 'gemini'
-            : 'deterministic-rules',
-          geminiConfigured: Boolean(
-            voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY
-          ),
-          geminiModel: voiceOptions.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash',
+          speechTrial: speechTrial.isAvailable(req, server),
+          engineMode: llm.apiKey ? llm.provider : 'deterministic-rules',
+          geminiConfigured: llm.provider === 'gemini' && Boolean(llm.apiKey),
+          geminiModel: llm.provider === 'gemini' ? llm.model : null,
           twilioOutboundConfigured: Boolean(
             process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
           ),
@@ -553,6 +554,22 @@ function createServer(options = {}) {
           confirmationLogs,
         });
         return sendJson(res, 200, maskVoicePhones({ ...result, sessionCallSid: result.callSid || callSid }));
+      }
+
+      if (method === 'POST' && pathname.startsWith('/api/speech-trial/') && speechTrial.isAvailable(req, server)) {
+        if (pathname === '/api/speech-trial/listen') {
+          return sendJson(res, 200, await speechTrial.listen(req, reqUrl.searchParams.get('lang')));
+        }
+        if (pathname === '/api/speech-trial/speak') {
+          const audio = await speechTrial.speak(await readJsonBody(req));
+          res.writeHead(200, {
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': audio.length,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          return res.end(audio);
+        }
       }
 
       if (method === 'GET' && pathname === '/api/voice/logs') {

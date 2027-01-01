@@ -52,10 +52,16 @@
       micUnsupported: 'Mic unavailable',
       micListening: 'Listening...',
       speakNow: 'Speak now...',
+      trialReady: 'Trial mode: press Mic, speak, press again.',
+      micStop: 'Done',
+      trialListening: 'Speak, then press Done.',
+      trialEmpty: 'Nothing was understood. Try again.',
+      trialHeard: 'Recognition confidence',
       sessionAuto: 'Session: auto',
       outboundDisabled: 'Live phone calling activates once Twilio credentials are set on Cloud Run. Above simulator runs the identical ConversationRelay engine.',
       outboundReady: 'Twilio outbound ready (rate limit: 3 calls / 10 min).',
       engineRules: 'Simulation mode · Rule engine active · Same ConversationRelay pipeline',
+      engineDeepseek: 'Live DeepSeek extraction active · Same ConversationRelay pipeline',
       engineGemini: 'Live Gemini extraction active · Same ConversationRelay pipeline',
       confirmPreview: 'Confirmation Preview',
       utterancePlaceholder: 'e.g. Please send a taxi to Galata Tower entrance',
@@ -110,10 +116,16 @@
       micUnsupported: 'Mikrofon yok',
       micListening: 'Dinleniyor...',
       speakNow: 'Konuşun...',
+      trialReady: 'Deneme modu: Mikrofon düğmesine basın, konuşun, yeniden basın.',
+      micStop: 'Bitti',
+      trialListening: 'Konuşun, bitince Bitti düğmesine basın.',
+      trialEmpty: 'Ses anlaşılamadı, yeniden deneyin.',
+      trialHeard: 'Anlaşılma güveni',
       sessionAuto: 'Oturum: otomatik',
       outboundDisabled: 'Canlı arama, Twilio kimlik bilgileri Cloud Run üzerinde tanımlandığında açılır. Yukarıdaki simülatör aynı ConversationRelay motorunu çalıştırır.',
       outboundReady: 'Twilio dış arama hazır (limit: 10 dk\'da 3 çağrı).',
       engineRules: 'Simülasyon modu · Kural motoru aktif · Aynı ConversationRelay hattı',
+      engineDeepseek: 'DeepSeek çıkarıcı aktif · Aynı ConversationRelay hattı',
       engineGemini: 'Gemini çıkarıcı aktif · Aynı ConversationRelay hattı',
       confirmPreview: 'Onay Önizlemesi',
       utterancePlaceholder: 'Örn: Taksim İstiklal Caddesi No 42 önünden taksi lazım',
@@ -180,7 +192,8 @@
 
   function applyHealthUi() {
     if (!lastHealth) return;
-    engineSubtitle.textContent = lastHealth.geminiConfigured ? t('engineGemini') : t('engineRules');
+    const engineLabels = { gemini: 'engineGemini', deepseek: 'engineDeepseek' };
+    engineSubtitle.textContent = t(engineLabels[lastHealth.engineMode] || 'engineRules');
     if (lastHealth.twilioOutboundConfigured) {
       outboundBtn.disabled = false;
       setStatus(outboundStatus, t('outboundReady'), 'ok');
@@ -233,7 +246,12 @@
   }
 
   function speakIfEnabled(text, lang) {
-    if (!ttsToggle.checked || !window.speechSynthesis || !text) return;
+    if (!ttsToggle.checked || !text) return;
+    if (lastHealth && lastHealth.speechTrial) {
+      speakWithTrial(text, lang);
+      return;
+    }
+    if (!window.speechSynthesis) return;
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
@@ -740,6 +758,100 @@
     });
   });
 
+  // Trial mode: only a server running on this computer with its own Deepgram key offers it.
+  const TRIAL_MAX_MS = 20000;
+  let trialRecorder = null;
+  let trialAudio = null;
+
+  function silenceTrial() {
+    if (trialAudio) trialAudio.pause();
+    trialAudio = null;
+  }
+
+  async function trialRequest(path, contentType, body) {
+    const res = await fetch(`/api/speech-trial/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+      body,
+    });
+    if (!res.ok) throw new Error((await res.json()).error || `HTTP ${res.status}`);
+    return res;
+  }
+
+  async function speakWithTrial(text, lang) {
+    try {
+      const res = await trialRequest('speak', 'application/json', JSON.stringify({ text, language: lang }));
+      const url = URL.createObjectURL(await res.blob());
+      silenceTrial();
+      trialAudio = new Audio(url);
+      trialAudio.addEventListener('ended', () => URL.revokeObjectURL(url));
+      await trialAudio.play();
+    } catch (err) {
+      setStatus(formStatus, err.message, 'sos');
+    }
+  }
+
+  async function transcribeTrial(blob) {
+    setStatus(formStatus, t('processing'), '');
+    try {
+      const res = await trialRequest(`listen?lang=${currentLang}`, blob.type, blob);
+      const heard = await res.json();
+      if (!heard.transcript) {
+        setStatus(formStatus, t('trialEmpty'), 'sos');
+        return;
+      }
+      utteranceInput.value = heard.transcript;
+      await submitUtterance(heard.transcript, callerPhoneInput.value);
+      if (formStatus.classList.contains('sos')) return;
+      setStatus(formStatus, `${t('trialHeard')}: %${Math.round(heard.confidence * 100)}`, 'ok');
+    } catch (err) {
+      setStatus(formStatus, err.message, 'sos');
+    }
+  }
+
+  async function toggleTrialRecording() {
+    if (trialRecorder) {
+      if (trialRecorder.state === 'recording') trialRecorder.stop();
+      return;
+    }
+    silenceTrial();
+    micBtn.disabled = true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+      const chunks = [];
+      const timer = setTimeout(() => recorder.stop(), TRIAL_MAX_MS);
+      recorder.addEventListener('dataavailable', (ev) => chunks.push(ev.data));
+      recorder.addEventListener('stop', () => {
+        clearTimeout(timer);
+        stream.getTracks().forEach((track) => track.stop());
+        trialRecorder = null;
+        micBtn.textContent = t('btnMic');
+        transcribeTrial(new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }));
+      });
+      recorder.start();
+      trialRecorder = recorder;
+      micBtn.textContent = t('micStop');
+      setStatus(formStatus, t('trialListening'), '');
+    } catch (err) {
+      setStatus(formStatus, `Mic error: ${err.name}`, 'sos');
+    } finally {
+      micBtn.disabled = false;
+    }
+  }
+
+  function startTrialMode() {
+    applyLanguage('tr');
+    ttsToggle.checked = true;
+    micBtn.disabled = false;
+    micBtn.textContent = t('btnMic');
+    setStatus(formStatus, t('trialReady'), 'ok');
+  }
+
+  micBtn.addEventListener('click', () => {
+    if (lastHealth && lastHealth.speechTrial) toggleTrialRecording();
+  });
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     micBtn.disabled = true;
@@ -747,6 +859,7 @@
   } else {
     let activeRec = null;
     micBtn.addEventListener('click', () => {
+      if (lastHealth && lastHealth.speechTrial) return;
       if (activeRec) {
         activeRec.stop();
         return;
@@ -858,6 +971,7 @@
       if (!res.ok) return;
       lastHealth = await res.json();
       applyHealthUi();
+      if (lastHealth.speechTrial) startTrialMode();
     } catch (_) {}
   }
 
