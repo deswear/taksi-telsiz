@@ -7,24 +7,17 @@ const readline = require('readline');
 const { spawn } = require('child_process');
 const { Writable } = require('stream');
 const { createServer } = require('../src/server');
+const { askForKey, readClipboard } = require('./keyPrompt');
 const { extractDispatchIntent } = require('../src/voiceBridge');
 
 const PORT = Number(process.env.DENEME_PORT || 3457);
 
 // Both questions share one reader, and nothing typed is echoed.
-function createKeyPrompt() {
+function createSilentReader() {
   const silent = new Writable({ write: (chunk, encoding, done) => done() });
   const rl = readline.createInterface({ input: process.stdin, output: silent, terminal: Boolean(process.stdin.isTTY) });
   const lines = rl[Symbol.asyncIterator]();
-  return {
-    async ask(label) {
-      process.stdout.write(`${label}: `);
-      const { value } = await lines.next();
-      process.stdout.write('\n');
-      return String(value || '').trim();
-    },
-    close: () => rl.close(),
-  };
+  return { readLine: async () => (await lines.next()).value, close: () => rl.close() };
 }
 
 // One short request at start, so a wrong key shows up here instead of as odd answers on the page.
@@ -55,11 +48,13 @@ function openBrowser(url) {
 }
 
 async function main() {
-  console.log('Anahtarları yapıştırıp Enter\'a basın. Ekranda görünmezler, kaydedilmezler. Olmayanı boş geçin.');
-  const prompt = createKeyPrompt();
-  const deepseekKey = process.env.DEEPSEEK_API_KEY || (await prompt.ask('DeepSeek anahtarı (söyleneni anlar)'));
-  const deepgramKey = process.env.DEEPGRAM_API_KEY || (await prompt.ask('Deepgram anahtarı (sesi yazıya çevirir)'));
-  prompt.close();
+  console.log('Anahtarlar ekranda görünmez ve kaydedilmez.');
+  const reader = createSilentReader();
+  const ask = (service, preset) =>
+    askForKey({ service, preset, readLine: reader.readLine, readClipboard, say: console.log });
+  const deepgramKey = await ask('deepgram', process.env.DEEPGRAM_API_KEY);
+  const deepseekKey = await ask('deepseek', process.env.DEEPSEEK_API_KEY);
+  reader.close();
   if (!deepseekKey && !deepgramKey) {
     console.error('Anahtar girilmedi, deneme başlatılmadı.');
     process.exitCode = 1;
