@@ -9,7 +9,7 @@
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
 - **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
-- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (123 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
+- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (128 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
@@ -49,13 +49,16 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 ```powershell
 node scripts\mikrofon-denemesi.js
 ```
-Deepgram anahtarını bu pencerede sorar, dosyaya yazmaz ve `http://127.0.0.1:3457/voice-demo.html` sayfasını açar. Söyledikleriniz Deepgram `nova-3` ile yazıya çevrilir, yanıt Türkçe sesle okunur. Yalnız yerel deneme içindir: ağa açık sunucuda (canlı site dahil) anahtar tanımlı olsa bile kapalı kalır. Telefon hattı Twilio ConversationRelay ile çalışmaya devam eder. `GEMINI_API_KEY` tanımlı değilse adresi basit kural motoru ayıklar.
+DeepSeek ve Deepgram anahtarlarını bu pencerede sorar, dosyaya yazmaz ve `http://127.0.0.1:3457/voice-demo.html` sayfasını açar. Deepgram (`nova-3`) konuşmayı yazıya çevirir ve yanıtı Türkçe okur, DeepSeek söyleneni anlar. Birini boş geçebilirsiniz: Deepgram yoksa tarayıcının kendi mikrofonu, DeepSeek yoksa Gemini (`GEMINI_API_KEY` tanımlıysa) ya da kural motoru kullanılır. Deepgram denemesi ağa açık sunucuda (canlı site dahil) anahtar tanımlı olsa bile kapalı kalır. Telefon hattı Twilio ConversationRelay ile çalışmaya devam eder.
+
+### D) Dil modelini seçme
+Varsayılan model Gemini'dir. `VOICE_LLM=deepseek` ve `DEEPSEEK_API_KEY` birlikte tanımlanırsa DeepSeek kullanılır (`DEEPSEEK_MODEL`, varsayılan `deepseek-flash`). Model yanıt vermezse iki durumda da kural motoru devreye girer. Arayanın sözleri modele gider, telefon numarası gönderilmez. DeepSeek verileri Çin'de saklar ([gizlilik politikası](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html)), bu yüzden anahtarın tanımlı olması tek başına modeli değiştirmez.
 
 ## 4. Testler
 ```powershell
 npm test
 ```
-*(123 test: mikrofon denemesi, tatbikat masası, adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
+*(128 test: mikrofon denemesi, tatbikat masası, adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
 
 ## 5. Canlıya Alma & Durak Pilotu
 - **GitHub Pages (Sunucusuz Simülatör):** Depo kökündeki [index.html](index.html) ve [.nojekyll](.nojekyll) ile `https://deswear.github.io/taksi-telsiz/` üzerinde doğrudan çalışır.

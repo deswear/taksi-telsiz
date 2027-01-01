@@ -61,6 +61,7 @@
       outboundDisabled: 'Live phone calling activates once Twilio credentials are set on Cloud Run. Above simulator runs the identical ConversationRelay engine.',
       outboundReady: 'Twilio outbound ready (rate limit: 3 calls / 10 min).',
       engineRules: 'Simulation mode · Rule engine active · Same ConversationRelay pipeline',
+      engineDeepseek: 'Live DeepSeek extraction active · Same ConversationRelay pipeline',
       engineGemini: 'Live Gemini extraction active · Same ConversationRelay pipeline',
       confirmPreview: 'Confirmation Preview',
       utterancePlaceholder: 'e.g. Please send a taxi to Galata Tower entrance',
@@ -124,6 +125,7 @@
       outboundDisabled: 'Canlı arama, Twilio kimlik bilgileri Cloud Run üzerinde tanımlandığında açılır. Yukarıdaki simülatör aynı ConversationRelay motorunu çalıştırır.',
       outboundReady: 'Twilio dış arama hazır (limit: 10 dk\'da 3 çağrı).',
       engineRules: 'Simülasyon modu · Kural motoru aktif · Aynı ConversationRelay hattı',
+      engineDeepseek: 'DeepSeek çıkarıcı aktif · Aynı ConversationRelay hattı',
       engineGemini: 'Gemini çıkarıcı aktif · Aynı ConversationRelay hattı',
       confirmPreview: 'Onay Önizlemesi',
       utterancePlaceholder: 'Örn: Taksim İstiklal Caddesi No 42 önünden taksi lazım',
@@ -190,7 +192,8 @@
 
   function applyHealthUi() {
     if (!lastHealth) return;
-    engineSubtitle.textContent = lastHealth.geminiConfigured ? t('engineGemini') : t('engineRules');
+    const engineLabels = { gemini: 'engineGemini', deepseek: 'engineDeepseek' };
+    engineSubtitle.textContent = t(engineLabels[lastHealth.engineMode] || 'engineRules');
     if (lastHealth.twilioOutboundConfigured) {
       outboundBtn.disabled = false;
       setStatus(outboundStatus, t('outboundReady'), 'ok');

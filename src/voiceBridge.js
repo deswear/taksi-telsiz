@@ -644,10 +644,48 @@ function normalizeGeminiPayload(rawObj, fallback) {
   };
 }
 
+// DeepSeek stores what it receives in China, so having its key is not enough: VOICE_LLM must ask for it.
+function resolveLlm(options = {}) {
+  const provider = (options.provider || process.env.VOICE_LLM) === 'deepseek' ? 'deepseek' : 'gemini';
+  const [envKey, envModel, defaultModel] =
+    provider === 'deepseek'
+      ? [process.env.DEEPSEEK_API_KEY, process.env.DEEPSEEK_MODEL, 'deepseek-flash']
+      : [process.env.GEMINI_API_KEY, process.env.GEMINI_MODEL, 'gemini-3.8-flash'];
+  return {
+    provider,
+    apiKey: options.apiKey !== undefined ? options.apiKey : envKey,
+    model: options.model || envModel || defaultModel,
+  };
+}
+
+async function askDeepSeek({ apiKey, model, systemPrompt, contents, fetchFn, signal }) {
+  const response = await fetchFn('https://api.deepseek.com/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    signal,
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        ...contents.map((turn) => ({
+          role: turn.role === 'model' ? 'assistant' : 'user',
+          content: turn.parts[0].text,
+        })),
+      ],
+      // Thinking is on by default and would keep a caller waiting.
+      thinking: { type: 'disabled' },
+      response_format: { type: 'json_object' },
+      temperature: 0.1,
+      max_tokens: 600,
+    }),
+  });
+  if (!response || !response.ok) return null;
+  return JSON.parse((await response.json()).choices[0].message.content);
+}
+
 async function extractDispatchIntent(utterance, options = {}, session = null, languageHint = '') {
   const fallback = fallbackExtractIntent(utterance, session, languageHint);
-  const apiKey = options.apiKey !== undefined ? options.apiKey : process.env.GEMINI_API_KEY;
-  const model = options.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const { provider, apiKey, model } = resolveLlm(options);
   const fetchFn = options.fetchFn || globalThis.fetch;
   const timeoutMs = Number.isFinite(options.timeoutMs) ? Math.max(200, options.timeoutMs) : 6_000;
 
@@ -684,6 +722,12 @@ async function extractDispatchIntent(utterance, options = {}, session = null, la
   if (typeof timer.unref === 'function') timer.unref();
 
   try {
+    if (provider === 'deepseek') {
+      const answer = await askDeepSeek({ apiKey, model, systemPrompt, contents, fetchFn, signal: controller.signal });
+      const extracted = normalizeGeminiPayload(answer, fallback);
+      return extracted ? { ...extracted, engineSource: 'deepseek' } : fallback;
+    }
+
     const response = await fetchFn(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1326,6 +1370,7 @@ module.exports = {
   buildConversationRelayTwiml,
   fallbackExtractIntent,
   extractDispatchIntent,
+  resolveLlm,
   handleVoiceUtterance,
   encodeWsTextFrame,
   parseWsFrames,

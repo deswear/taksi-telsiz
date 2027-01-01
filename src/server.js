@@ -20,6 +20,7 @@ const {
   verifyTwilioSignature,
   buildConversationRelayTwiml,
   handleVoiceUtterance,
+  resolveLlm,
   attachConversationRelayWs,
 } = require('./voiceBridge');
 
@@ -379,6 +380,7 @@ function createServer(options = {}) {
 
       if (method === 'GET' && pathname === '/health') {
         const snap = engine.getState();
+        const llm = resolveLlm(voiceOptions);
         return sendJson(res, 200, {
           ok: true,
           service: 'taksi-telsiz',
@@ -390,13 +392,9 @@ function createServer(options = {}) {
           activeSos: Number(snap.activeSosCount || 0),
           voiceBridge: true,
           speechTrial: speechTrial.isAvailable(req, server),
-          engineMode: (voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY)
-            ? 'gemini'
-            : 'deterministic-rules',
-          geminiConfigured: Boolean(
-            voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY
-          ),
-          geminiModel: voiceOptions.model || process.env.GEMINI_MODEL || 'gemini-3.8-flash',
+          engineMode: llm.apiKey ? llm.provider : 'deterministic-rules',
+          geminiConfigured: llm.provider === 'gemini' && Boolean(llm.apiKey),
+          geminiModel: llm.provider === 'gemini' ? llm.model : null,
           twilioOutboundConfigured: Boolean(
             process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_PHONE_NUMBER
           ),
