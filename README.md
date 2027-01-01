@@ -9,7 +9,7 @@
 Taksi durakları için canlı telsiz ve durak yönetim paneli: bas-konuş (PTT) ve Türkçe adres/konum metninden tek dokunuşlu Google/Yandex navigasyon kartı üretir, adil FIFO sıra ve en yakın GPS kuralıyla 10 saniyelik iş teklifi dağıtır ve sessiz SOS yayınlar.
 
 - **🌐 Canlı Sunucusuz Web Simülatörü (GitHub Pages):** [https://deswear.github.io/taksi-telsiz/](https://deswear.github.io/taksi-telsiz/)
-- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (103 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
+- **Durum:** Çift modlu mimari — **Tarayıcı İçi Sunucusuz Canlı Simülatör** (GitHub Pages / `file://` / `?demo=1`) + **Sıfır-Bağımlılıklı Node.js SSE Sunucusu** (123 birim, entegrasyon ve güvenlik testi, katı CSP korumalı)
 
 ## 1. Çözülen Sorunlar (Zello'nun Taksicideki Boşlukları)
 - Bas-konuşta söylenen adres unutuluyor veya sürüş sırasında haritaya elle yazılıyor.
@@ -45,11 +45,17 @@ Veya çift tıkla: `Baslat-TaksiTelsiz.bat`
 - Panel / PWA: `http://127.0.0.1:3456/`
 - Sağlık kontrolü: `http://127.0.0.1:3456/health`
 
+### C) Mikrofonla deneme (telefon hattı olmadan)
+```powershell
+node scripts\mikrofon-denemesi.js
+```
+Deepgram anahtarını bu pencerede sorar, dosyaya yazmaz ve `http://127.0.0.1:3457/voice-demo.html` sayfasını açar. Söyledikleriniz Deepgram `nova-3` ile yazıya çevrilir, yanıt Türkçe sesle okunur. Yalnız yerel deneme içindir: ağa açık sunucuda (canlı site dahil) anahtar tanımlı olsa bile kapalı kalır. Telefon hattı Twilio ConversationRelay ile çalışmaya devam eder. `GEMINI_API_KEY` tanımlı değilse adresi basit kural motoru ayıklar.
+
 ## 4. Testler
 ```powershell
 npm test
 ```
-*(103 test: tatbikat masası, adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
+*(123 test: mikrofon denemesi, tatbikat masası, adres ayrıştırıcı, FIFO/10sn devir, HTTP/SSE sunucu, tarayıcı simülatörü, Web Audio Roger Beep ve katı CSP/DOM-XSS güvenlik testi)*
 
 ## 5. Canlıya Alma & Durak Pilotu
 - **GitHub Pages (Sunucusuz Simülatör):** Depo kökündeki [index.html](index.html) ve [.nojekyll](.nojekyll) ile `https://deswear.github.io/taksi-telsiz/` üzerinde doğrudan çalışır.

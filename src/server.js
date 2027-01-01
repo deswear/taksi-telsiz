@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const { URL } = require('url');
 const { DispatchEngine } = require('./dispatchEngine');
 const { DrillDesk } = require('./drillDesk');
+const { createSpeechTrial } = require('./speechTrial');
 const {
   createSessionStore,
   createRateLimiter,
@@ -285,6 +286,7 @@ function createServer(options = {}) {
   const outboundPrefixes = parseOutboundPrefixes(
     options.outboundAllowedPrefixes || process.env.OUTBOUND_ALLOWED_PREFIXES
   );
+  const speechTrial = createSpeechTrial(options.speechTrial);
   const drillDesk = new DrillDesk(options.drillOptions);
   const drillLimiter = createRateLimiter(options.drillRateLimit || { windowMs: 10 * 60 * 1000, maxRequests: 60 });
   const drillHourlyLimiter = createRateLimiter({ windowMs: 60 * 60 * 1000, maxRequests: 600 });
@@ -387,6 +389,7 @@ function createServer(options = {}) {
             : 0,
           activeSos: Number(snap.activeSosCount || 0),
           voiceBridge: true,
+          speechTrial: speechTrial.isAvailable(req, server),
           engineMode: (voiceOptions.apiKey !== undefined ? voiceOptions.apiKey : process.env.GEMINI_API_KEY)
             ? 'gemini'
             : 'deterministic-rules',
@@ -553,6 +556,22 @@ function createServer(options = {}) {
           confirmationLogs,
         });
         return sendJson(res, 200, maskVoicePhones({ ...result, sessionCallSid: result.callSid || callSid }));
+      }
+
+      if (method === 'POST' && pathname.startsWith('/api/speech-trial/') && speechTrial.isAvailable(req, server)) {
+        if (pathname === '/api/speech-trial/listen') {
+          return sendJson(res, 200, await speechTrial.listen(req, reqUrl.searchParams.get('lang')));
+        }
+        if (pathname === '/api/speech-trial/speak') {
+          const audio = await speechTrial.speak(await readJsonBody(req));
+          res.writeHead(200, {
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': audio.length,
+            'Cache-Control': 'no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+          return res.end(audio);
+        }
       }
 
       if (method === 'GET' && pathname === '/api/voice/logs') {
